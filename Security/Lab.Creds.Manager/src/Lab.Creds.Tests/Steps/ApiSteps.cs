@@ -319,9 +319,9 @@ public sealed class ApiSteps(ScenarioState state)
     {
         var resp = await state.AdminClient.GetAsync($"/api/admin/audit-logs?action={action}&targetId={state.PrimaryKey!.KeyId}");
         resp.EnsureSuccessStatusCode();
-        var logs = await resp.Content.ReadFromJsonAsync<JsonElement[]>(JsonOpts);
-        Assert.NotNull(logs);
-        Assert.NotEmpty(logs!);
+        var doc = await resp.Content.ReadFromJsonAsync<JsonElement>(JsonOpts);
+        var items = doc.GetProperty("items");
+        Assert.True(items.GetArrayLength() > 0);
     }
 
     [Then("稽核紀錄不應包含 {string} 的 {string} 事件")]
@@ -329,9 +329,9 @@ public sealed class ApiSteps(ScenarioState state)
     {
         var resp = await state.AdminClient.GetAsync($"/api/admin/audit-logs?action={action}&targetId={targetId}");
         resp.EnsureSuccessStatusCode();
-        var logs = await resp.Content.ReadFromJsonAsync<JsonElement[]>(JsonOpts);
-        Assert.NotNull(logs);
-        Assert.Empty(logs!);
+        var doc = await resp.Content.ReadFromJsonAsync<JsonElement>(JsonOpts);
+        var items = doc.GetProperty("items");
+        Assert.Equal(0, items.GetArrayLength());
     }
 
     private async Task CreateScopeAsync(string name)

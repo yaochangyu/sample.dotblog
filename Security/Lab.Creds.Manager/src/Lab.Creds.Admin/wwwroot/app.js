@@ -6,7 +6,10 @@ const state = {
   pendingKeyId: null,
   pendingScopeId: null,
   pendingSystemId: null,
-  rotateKeyId: null
+  rotateKeyId: null,
+  auditPage: 1,
+  auditPageSize: 20,
+  auditTotalPages: 1
 };
 
 async function api(url, options = {}) {
@@ -94,24 +97,40 @@ async function loadSystems() {
 
 function renderScopeSystemOptions() {
   const select = document.getElementById('scope-system');
-  if (!select) return;
-  const previous = select.value;
-  select.innerHTML = '';
-  if (state.systems.length === 0) {
-    const opt = document.createElement('option');
-    opt.value = '';
-    opt.textContent = '請先建立系統';
-    select.appendChild(opt);
-    return;
+  if (select) {
+    const previous = select.value;
+    select.innerHTML = '';
+    if (state.systems.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = '請先建立系統';
+      select.appendChild(opt);
+    } else {
+      for (const sys of state.systems) {
+        const opt = document.createElement('option');
+        opt.value = sys.id;
+        opt.textContent = `${sys.name} (${sys.code})`;
+        select.appendChild(opt);
+      }
+      if (previous && state.systems.some((s) => s.id === previous)) {
+        select.value = previous;
+      }
+    }
   }
-  for (const sys of state.systems) {
-    const opt = document.createElement('option');
-    opt.value = sys.id;
-    opt.textContent = `${sys.name} (${sys.code})`;
-    select.appendChild(opt);
-  }
-  if (previous && state.systems.some((s) => s.id === previous)) {
-    select.value = previous;
+
+  const filter = document.getElementById('scope-system-filter');
+  if (filter) {
+    const prevFilter = filter.value;
+    filter.innerHTML = '<option value="">全部系統</option>';
+    for (const sys of state.systems) {
+      const opt = document.createElement('option');
+      opt.value = sys.id;
+      opt.textContent = `${sys.name} (${sys.code})`;
+      filter.appendChild(opt);
+    }
+    if (prevFilter && state.systems.some((s) => s.id === prevFilter)) {
+      filter.value = prevFilter;
+    }
   }
 }
 
@@ -222,35 +241,80 @@ async function loadScopes() {
   renderIssueScopesCheckboxes();
 }
 
+document.getElementById('scope-system-filter').addEventListener('change', renderScopesTable);
+
 function renderScopesTable() {
-  const tbody = document.getElementById('scopes-table-body');
-  tbody.innerHTML = '';
-  for (const s of state.scopes) {
-    const tr = document.createElement('tr');
-    tr.dataset.testid = `scope-row-${s.name}`;
-    tr.innerHTML = `
-      <td>${escapeHtml(s.systemName)} <span class="muted">(${escapeHtml(s.systemCode)})</span></td>
-      <td><code>${escapeHtml(s.name)}</code></td>
-      <td>${escapeHtml(s.description || '')}</td>
-      <td><span class="badge ${s.isEnabled ? 'Active' : 'Revoked'}">${s.isEnabled ? '啟用' : '停用'}</span></td>
-      <td>
-        <div class="actions-bar" style="margin-top: 0;">
-          <button class="btn secondary small" data-testid="edit-scope-btn" type="button">編輯</button>
-          <button class="btn secondary small" data-testid="toggle-scope-btn" type="button">${s.isEnabled ? '停用' : '啟用'}</button>
-          <button class="btn danger small" data-testid="delete-scope-btn" type="button">刪除</button>
-        </div>
-      </td>
-    `;
-    tr.querySelector('[data-testid="edit-scope-btn"]').addEventListener('click', () => openEditScopeModal(s));
-    tr.querySelector('[data-testid="toggle-scope-btn"]').addEventListener('click', async () => {
-      await api(`/api/admin/scopes/${s.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ isEnabled: !s.isEnabled })
+  const container = document.getElementById('scopes-grouped-container');
+  container.innerHTML = '';
+  const selectedFilter = document.getElementById('scope-system-filter')?.value || '';
+  const rows = selectedFilter
+    ? state.scopes.filter((s) => s.systemId === selectedFilter)
+    : state.scopes;
+
+  if (rows.length === 0) {
+    container.innerHTML = '<p class="muted">目前尚無 Scope 資料。</p>';
+    return;
+  }
+
+  const groups = new Map();
+  for (const s of rows) {
+    if (!groups.has(s.systemId)) {
+      groups.set(s.systemId, {
+        systemId: s.systemId,
+        systemName: s.systemName,
+        systemCode: s.systemCode,
+        items: []
       });
-      await Promise.all([loadScopes(), state.selectedSystemId ? loadKeys(state.selectedSystemId) : Promise.resolve()]);
-    });
-    tr.querySelector('[data-testid="delete-scope-btn"]').addEventListener('click', () => openDeleteScopeModal(s));
-    tbody.appendChild(tr);
+    }
+    groups.get(s.systemId).items.push(s);
+  }
+
+  for (const group of groups.values()) {
+    const section = document.createElement('div');
+    section.className = 'subcard';
+    section.dataset.testid = `scope-system-group-${group.systemCode}`;
+    section.innerHTML = `
+      <div class="row-between" style="margin-bottom: 8px;">
+        <strong>${escapeHtml(group.systemName)} <span class="muted">(${escapeHtml(group.systemCode)})</span></strong>
+        <span class="badge">${group.items.length} 個 Scope</span>
+      </div>
+      <table>
+        <thead>
+          <tr><th>名稱</th><th>說明</th><th>狀態</th><th>操作</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    `;
+
+    const tbody = section.querySelector('tbody');
+    for (const s of group.items) {
+      const tr = document.createElement('tr');
+      tr.dataset.testid = `scope-row-${s.name}`;
+      tr.innerHTML = `
+        <td><code>${escapeHtml(s.name)}</code></td>
+        <td>${escapeHtml(s.description || '')}</td>
+        <td><span class="badge ${s.isEnabled ? 'Active' : 'Revoked'}">${s.isEnabled ? '啟用' : '停用'}</span></td>
+        <td>
+          <div class="actions-bar" style="margin-top: 0;">
+            <button class="btn secondary small" data-testid="edit-scope-btn" type="button">編輯</button>
+            <button class="btn secondary small" data-testid="toggle-scope-btn" type="button">${s.isEnabled ? '停用' : '啟用'}</button>
+            <button class="btn danger small" data-testid="delete-scope-btn" type="button">刪除</button>
+          </div>
+        </td>
+      `;
+      tr.querySelector('[data-testid="edit-scope-btn"]').addEventListener('click', () => openEditScopeModal(s));
+      tr.querySelector('[data-testid="toggle-scope-btn"]').addEventListener('click', async () => {
+        await api(`/api/admin/scopes/${s.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ isEnabled: !s.isEnabled })
+        });
+        await Promise.all([loadScopes(), state.selectedSystemId ? loadKeys(state.selectedSystemId) : Promise.resolve()]);
+      });
+      tr.querySelector('[data-testid="delete-scope-btn"]').addEventListener('click', () => openDeleteScopeModal(s));
+      tbody.appendChild(tr);
+    }
+
+    container.appendChild(section);
   }
 }
 
@@ -703,11 +767,48 @@ document.getElementById('close-modal-btn').addEventListener('click', () => {
 
 document.getElementById('refresh-audit-btn').addEventListener('click', loadAuditLogs);
 
+document.getElementById('audit-action-filter').addEventListener('change', () => {
+  state.auditPage = 1;
+  loadAuditLogs();
+});
+
+document.getElementById('audit-page-size').addEventListener('change', (e) => {
+  state.auditPageSize = parseInt(e.target.value, 10) || 20;
+  state.auditPage = 1;
+  loadAuditLogs();
+});
+
+document.getElementById('audit-prev-btn').addEventListener('click', () => {
+  if (state.auditPage > 1) {
+    state.auditPage -= 1;
+    loadAuditLogs();
+  }
+});
+
+document.getElementById('audit-next-btn').addEventListener('click', () => {
+  if (state.auditPage < state.auditTotalPages) {
+    state.auditPage += 1;
+    loadAuditLogs();
+  }
+});
+
 async function loadAuditLogs() {
-  const logs = await api('/api/admin/audit-logs');
+  const action = document.getElementById('audit-action-filter').value;
+  const params = new URLSearchParams({
+    page: String(state.auditPage),
+    pageSize: String(state.auditPageSize)
+  });
+  if (action) {
+    params.set('action', action);
+  }
+
+  const res = await api(`/api/admin/audit-logs?${params.toString()}`);
+  state.auditPage = res.page;
+  state.auditTotalPages = res.totalPages;
+
   const tbody = document.getElementById('audit-table-body');
   tbody.innerHTML = '';
-  for (const log of logs) {
+  for (const log of res.items) {
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td>${new Date(log.createdAt).toLocaleString()}</td>
@@ -718,6 +819,11 @@ async function loadAuditLogs() {
     `;
     tbody.appendChild(tr);
   }
+
+  document.getElementById('audit-page-info').textContent =
+    `第 ${res.page} / ${res.totalPages} 頁（共 ${res.totalCount} 筆）`;
+  document.getElementById('audit-prev-btn').disabled = res.page <= 1;
+  document.getElementById('audit-next-btn').disabled = res.page >= res.totalPages;
 }
 
 function escapeHtml(str) {

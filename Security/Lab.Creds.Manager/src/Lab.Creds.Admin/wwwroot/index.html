@@ -83,23 +83,48 @@
         <div class="card">
           <div class="row-between" style="margin-bottom: 12px;">
             <h3 style="margin: 0;">Scope 清單</h3>
-            <button id="open-create-scope-modal-btn" data-testid="open-create-scope-modal-btn" class="btn primary small" type="button">新增 Scope</button>
+            <div class="actions-bar" style="margin-top: 0;">
+              <select id="scope-system-filter" data-testid="scope-system-filter" style="width: auto;">
+                <option value="">全部系統</option>
+              </select>
+              <button id="open-create-scope-modal-btn" data-testid="open-create-scope-modal-btn" class="btn primary small" type="button">新增 Scope</button>
+            </div>
           </div>
-          <table>
-            <thead>
-              <tr><th>所屬系統</th><th>名稱</th><th>說明</th><th>狀態</th><th>操作</th></tr>
-            </thead>
-            <tbody id="scopes-table-body"></tbody>
-          </table>
+          <div id="scopes-grouped-container" data-testid="scopes-grouped-container"></div>
         </div>
       </section>
 
       <!-- 分頁 3：稽核紀錄 -->
       <section id="panel-audit" class="panel hidden">
         <div class="card">
-          <div class="panel-header">
-            <h3>稽核紀錄</h3>
-            <button id="refresh-audit-btn" class="btn secondary" type="button">重新整理</button>
+          <div class="panel-header" style="margin-bottom: 12px;">
+            <div class="row-between">
+              <h3 style="margin: 0;">稽核紀錄</h3>
+              <div class="actions-bar" style="margin-top: 0;">
+                <select id="audit-action-filter" data-testid="audit-action-filter" style="width: auto;">
+                  <option value="">全部操作</option>
+                  <option value="KeyIssued">KeyIssued</option>
+                  <option value="KeyRotated">KeyRotated</option>
+                  <option value="KeyRevoked">KeyRevoked</option>
+                  <option value="KeyActivated">KeyActivated</option>
+                  <option value="KeyDeleted">KeyDeleted</option>
+                  <option value="KeyScopesUpdated">KeyScopesUpdated</option>
+                  <option value="AuthFailed">AuthFailed</option>
+                  <option value="ScopeDenied">ScopeDenied</option>
+                  <option value="SystemCreated">SystemCreated</option>
+                  <option value="SystemUpdated">SystemUpdated</option>
+                  <option value="ScopeCreated">ScopeCreated</option>
+                  <option value="ScopeUpdated">ScopeUpdated</option>
+                  <option value="ScopeDeleted">ScopeDeleted</option>
+                </select>
+                <select id="audit-page-size" data-testid="audit-page-size" style="width: auto;">
+                  <option value="10">10 筆/頁</option>
+                  <option value="20" selected>20 筆/頁</option>
+                  <option value="50">50 筆/頁</option>
+                </select>
+                <button id="refresh-audit-btn" class="btn secondary small" type="button">重新整理</button>
+              </div>
+            </div>
           </div>
           <table data-testid="audit-log-table">
             <thead>
@@ -107,6 +132,13 @@
             </thead>
             <tbody id="audit-table-body"></tbody>
           </table>
+          <div class="row-between" style="margin-top: 12px;" data-testid="audit-pagination">
+            <span id="audit-page-info" data-testid="audit-page-info" class="muted"></span>
+            <div class="actions-bar" style="margin-top: 0;">
+              <button id="audit-prev-btn" data-testid="audit-prev-btn" class="btn secondary small" type="button">上一頁</button>
+              <button id="audit-next-btn" data-testid="audit-next-btn" class="btn secondary small" type="button">下一頁</button>
+            </div>
+          </div>
         </div>
       </section>
     </main>

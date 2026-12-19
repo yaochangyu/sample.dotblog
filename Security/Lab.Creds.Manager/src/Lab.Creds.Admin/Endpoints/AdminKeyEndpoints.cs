@@ -386,7 +386,7 @@ public static class AdminKeyEndpoints
             string? action,
             string? targetId,
             int page = 1,
-            int pageSize = 50,
+            int pageSize = 20,
             CancellationToken ct = default) =>
         {
             page = Math.Max(1, page);
@@ -400,6 +400,13 @@ public static class AdminKeyEndpoints
             if (!string.IsNullOrWhiteSpace(targetId))
             {
                 query = query.Where(a => a.TargetId == targetId);
+            }
+
+            var totalCount = await query.CountAsync(ct);
+            var totalPages = totalCount == 0 ? 1 : (int)Math.Ceiling(totalCount / (double)pageSize);
+            if (page > totalPages)
+            {
+                page = totalPages;
             }
 
             var items = await query
@@ -418,7 +425,14 @@ public static class AdminKeyEndpoints
                 })
                 .ToListAsync(ct);
 
-            return Results.Ok(items);
+            return Results.Ok(new
+            {
+                items,
+                page,
+                pageSize,
+                totalCount,
+                totalPages
+            });
         });
     }
 

@@ -40,9 +40,10 @@ public sealed class AdminUiSteps(ScenarioState state)
         await Page.GetByTestId("scope-description").FillAsync(description);
         await Page.GetByTestId("scope-create-btn").ClickAsync();
         await Assertions.Expect(Page.GetByTestId("create-scope-modal")).ToBeHiddenAsync();
-        var row = Page.GetByTestId($"scope-row-{name}");
-        await Assertions.Expect(row).ToBeVisibleAsync();
-        await Assertions.Expect(row).ToContainTextAsync("Web UI 測試系統");
+        var group = Page.GetByTestId("scope-system-group-web-ui-sys");
+        await Assertions.Expect(group).ToBeVisibleAsync();
+        await Assertions.Expect(group).ToContainTextAsync("Web UI 測試系統");
+        await Assertions.Expect(group.GetByTestId($"scope-row-{name}")).ToBeVisibleAsync();
     }
 
     [When("管理員透過網頁建立系統代碼 {string} 名稱 {string}")]
