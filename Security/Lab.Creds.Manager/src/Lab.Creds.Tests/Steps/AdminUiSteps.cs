@@ -34,9 +34,12 @@ public sealed class AdminUiSteps(ScenarioState state)
     public async Task WhenCreateScopeViaWeb(string name, string description)
     {
         await Page.GetByTestId("tab-scopes").ClickAsync();
+        await Page.GetByTestId("open-create-scope-modal-btn").ClickAsync();
+        await Assertions.Expect(Page.GetByTestId("create-scope-modal")).ToBeVisibleAsync();
         await Page.GetByTestId("scope-name").FillAsync(name);
         await Page.GetByTestId("scope-description").FillAsync(description);
         await Page.GetByTestId("scope-create-btn").ClickAsync();
+        await Assertions.Expect(Page.GetByTestId("create-scope-modal")).ToBeHiddenAsync();
         var row = Page.GetByTestId($"scope-row-{name}");
         await Assertions.Expect(row).ToBeVisibleAsync();
         await Assertions.Expect(row).ToContainTextAsync("Web UI 測試系統");

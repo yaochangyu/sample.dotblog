@@ -125,13 +125,22 @@ function renderSystems() {
     div.innerHTML = `
       <div class="row-between">
         <strong>${escapeHtml(sys.name)}</strong>
-        <div class="actions-bar" style="margin-top: 0;">
-          <span class="badge ${sys.isEnabled ? 'Active' : 'Revoked'}">${sys.isEnabled ? '啟用' : '停用'}</span>
-          <button class="btn secondary small" data-testid="system-edit-btn" type="button">編輯</button>
-        </div>
+        <span class="badge ${sys.isEnabled ? 'Active' : 'Revoked'}">${sys.isEnabled ? '啟用' : '停用'}</span>
       </div>
       <div class="muted">代碼: ${escapeHtml(sys.code)} · Keys: ${sys.keyCount}</div>
+      <div class="actions-bar">
+        <button class="btn secondary small" data-testid="system-toggle-btn" type="button">${sys.isEnabled ? '停用' : '啟用'}</button>
+        <button class="btn secondary small" data-testid="system-edit-btn" type="button">編輯</button>
+      </div>
     `;
+    div.querySelector('[data-testid="system-toggle-btn"]').addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await api(`/api/admin/systems/${sys.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isEnabled: !sys.isEnabled })
+      });
+      await loadSystems();
+    });
     div.querySelector('[data-testid="system-edit-btn"]').addEventListener('click', (e) => {
       e.stopPropagation();
       openEditSystemModal(sys);
@@ -317,6 +326,17 @@ function renderIssueScopesCheckboxes(selectedIds = new Set()) {
   }
 }
 
+document.getElementById('open-create-scope-modal-btn').addEventListener('click', () => {
+  renderScopeSystemOptions();
+  document.getElementById('scope-name').value = '';
+  document.getElementById('scope-description').value = '';
+  document.getElementById('create-scope-modal').classList.remove('hidden');
+});
+
+document.getElementById('create-scope-cancel-btn').addEventListener('click', () => {
+  document.getElementById('create-scope-modal').classList.add('hidden');
+});
+
 document.getElementById('scope-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const systemId = document.getElementById('scope-system').value;
@@ -327,9 +347,10 @@ document.getElementById('scope-form').addEventListener('submit', async (e) => {
     method: 'POST',
     body: JSON.stringify({ systemId, name, description })
   });
+  document.getElementById('create-scope-modal').classList.add('hidden');
   document.getElementById('scope-name').value = '';
   document.getElementById('scope-description').value = '';
-  await loadScopes();
+  await Promise.all([loadScopes(), state.selectedSystemId ? loadKeys(state.selectedSystemId) : Promise.resolve()]);
 });
 
 function updateAlgorithmUi(algorithm) {
@@ -477,7 +498,9 @@ function renderKeys() {
         ${!isRevoked ? `
           <button class="btn secondary small" data-testid="rotate-key-btn" type="button">重發 (Rotate)</button>
           <button class="btn danger small" data-testid="revoke-key-btn" type="button">註銷 (Revoke)</button>
-        ` : ''}
+        ` : `
+          <button class="btn primary small" data-testid="activate-key-btn" type="button">恢復啟用 (Activate)</button>
+        `}
         <button class="btn danger small" data-testid="delete-key-btn" type="button">刪除 (Delete)</button>
       </div>
     `;
@@ -517,6 +540,14 @@ function renderKeys() {
     const revokeBtn = div.querySelector('[data-testid="revoke-key-btn"]');
     if (revokeBtn) {
       revokeBtn.addEventListener('click', () => openRevokeModal(k.keyId));
+    }
+
+    const activateBtn = div.querySelector('[data-testid="activate-key-btn"]');
+    if (activateBtn) {
+      activateBtn.addEventListener('click', async () => {
+        await api(`/api/admin/keys/${k.keyId}/activate`, { method: 'POST' });
+        await loadKeys(state.selectedSystemId);
+      });
     }
 
     div.querySelector('[data-testid="delete-key-btn"]')

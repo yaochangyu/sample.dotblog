@@ -9,6 +9,7 @@ stateDiagram-v2
     Active --> Rotating : 重發 Key 且 gracePeriodSeconds > 0
     Active --> Revoked : 重發 Key 且 gracePeriodSeconds = 0
     Active --> Revoked : 註銷 Key (Revoke)
+    Revoked --> Active : 恢復啟用 (Activate)
     Rotating --> Rotating : 更新 Scopes (PUT /scopes)
     Rotating --> Revoked : 註銷 Key (Revoke)
     Rotating --> Expired : 超過 ExpiresAt (驗章時判定失效)

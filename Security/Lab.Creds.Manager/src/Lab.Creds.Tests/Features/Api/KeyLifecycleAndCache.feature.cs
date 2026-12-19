@@ -249,15 +249,15 @@ namespace Lab.Creds.Tests.Features.Api
             await this.ScenarioCleanupAsync();
         }
         
-        [global::Xunit.SkippableFactAttribute(DisplayName="註銷 Key 後即使先前已快取仍應立即失效")]
+        [global::Xunit.SkippableFactAttribute(DisplayName="註銷 Key 後即使先前已快取仍應立即失效，恢復啟用後可再次呼叫")]
         [global::Xunit.TraitAttribute("FeatureTitle", "Key 生命週期（重發寬限期、註銷與系統停用）與 Redis 快取即時失效")]
-        [global::Xunit.TraitAttribute("Description", "註銷 Key 後即使先前已快取仍應立即失效")]
-        public async global::System.Threading.Tasks.Task 註銷Key後即使先前已快取仍應立即失效()
+        [global::Xunit.TraitAttribute("Description", "註銷 Key 後即使先前已快取仍應立即失效，恢復啟用後可再次呼叫")]
+        public async global::System.Threading.Tasks.Task 註銷Key後即使先前已快取仍應立即失效恢復啟用後可再次呼叫()
         {
             string[] tagsOfScenario = ((string[])(null));
             global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
             string pickleIndex = "2";
-            global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("註銷 Key 後即使先前已快取仍應立即失效", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
+            global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("註銷 Key 後即使先前已快取仍應立即失效，恢復啟用後可再次呼叫", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = null;
 #line 27
@@ -288,6 +288,15 @@ namespace Lab.Creds.Tests.Features.Api
 #line 32
     await testRunner.AndAsync("錯誤代碼應為 \"key_revoked\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
+#line 33
+    await testRunner.WhenAsync("管理員恢復啟用該 Key", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
+#line hidden
+#line 34
+    await testRunner.AndAsync("呼叫端使用該 Key 簽章發送 GET \"/api/orders\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
+#line hidden
+#line 35
+    await testRunner.ThenAsync("回應狀態碼應為 200", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
+#line hidden
             }
             await this.ScenarioCleanupAsync();
         }
@@ -303,7 +312,7 @@ namespace Lab.Creds.Tests.Features.Api
             global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("停用系統後旗下已快取的 Key 應立即失效", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
             string[] tagsOfRule = ((string[])(null));
             global::Reqnroll.RuleInfo ruleInfo = null;
-#line 34
+#line 37
   this.ScenarioInitialize(scenarioInfo, ruleInfo);
 #line hidden
             if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
@@ -316,19 +325,19 @@ namespace Lab.Creds.Tests.Features.Api
 #line 3
   await this.FeatureBackgroundAsync();
 #line hidden
-#line 35
+#line 38
     await testRunner.GivenAsync("呼叫端已使用該 Key 成功呼叫 GET \"/api/orders\" 寫入快取", ((string)(null)), ((global::Reqnroll.Table)(null)), "Given ");
 #line hidden
-#line 36
+#line 39
     await testRunner.WhenAsync("管理員停用系統", ((string)(null)), ((global::Reqnroll.Table)(null)), "When ");
 #line hidden
-#line 37
+#line 40
     await testRunner.AndAsync("呼叫端使用該 Key 簽章發送 GET \"/api/orders\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
-#line 38
+#line 41
     await testRunner.ThenAsync("回應狀態碼應為 401", ((string)(null)), ((global::Reqnroll.Table)(null)), "Then ");
 #line hidden
-#line 39
+#line 42
     await testRunner.AndAsync("錯誤代碼應為 \"system_disabled\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "And ");
 #line hidden
             }

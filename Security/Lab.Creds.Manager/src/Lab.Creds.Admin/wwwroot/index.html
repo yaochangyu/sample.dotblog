@@ -80,34 +80,17 @@
 
       <!-- 分頁 2：Scope Catalog -->
       <section id="panel-scopes" class="panel hidden">
-        <div class="grid-scopes">
-          <div class="card">
-            <h3>Scope 清單</h3>
-            <table>
-              <thead>
-                <tr><th>所屬系統</th><th>名稱</th><th>說明</th><th>狀態</th><th>操作</th></tr>
-              </thead>
-              <tbody id="scopes-table-body"></tbody>
-            </table>
+        <div class="card">
+          <div class="row-between" style="margin-bottom: 12px;">
+            <h3 style="margin: 0;">Scope 清單</h3>
+            <button id="open-create-scope-modal-btn" data-testid="open-create-scope-modal-btn" class="btn primary small" type="button">新增 Scope</button>
           </div>
-          <div class="card">
-            <h3>新增 Scope</h3>
-            <form id="scope-form">
-              <div class="field">
-                <label for="scope-system">所屬系統</label>
-                <select id="scope-system" data-testid="scope-system" required></select>
-              </div>
-              <div class="field">
-                <label for="scope-name">Scope 名稱</label>
-                <input id="scope-name" data-testid="scope-name" placeholder="如 orders:read" required />
-              </div>
-              <div class="field">
-                <label for="scope-description">說明</label>
-                <input id="scope-description" data-testid="scope-description" placeholder="用途說明" />
-              </div>
-              <button class="btn primary" data-testid="scope-create-btn" type="submit">新增 Scope</button>
-            </form>
-          </div>
+          <table>
+            <thead>
+              <tr><th>所屬系統</th><th>名稱</th><th>說明</th><th>狀態</th><th>操作</th></tr>
+            </thead>
+            <tbody id="scopes-table-body"></tbody>
+          </table>
         </div>
       </section>
 
@@ -229,6 +212,31 @@
         <div class="modal-actions">
           <button id="edit-system-cancel-btn" class="btn secondary" type="button">取消</button>
           <button class="btn primary" data-testid="edit-system-confirm-btn" type="submit">儲存變更</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 新增 Scope Modal -->
+  <div id="create-scope-modal" class="modal hidden" data-testid="create-scope-modal">
+    <div class="modal-content">
+      <h3>新增 Scope</h3>
+      <form id="scope-form">
+        <div class="field">
+          <label for="scope-system">所屬系統</label>
+          <select id="scope-system" data-testid="scope-system" required></select>
+        </div>
+        <div class="field">
+          <label for="scope-name">Scope 名稱</label>
+          <input id="scope-name" data-testid="scope-name" placeholder="如 orders:read" required />
+        </div>
+        <div class="field">
+          <label for="scope-description">說明</label>
+          <input id="scope-description" data-testid="scope-description" placeholder="用途說明" />
+        </div>
+        <div class="modal-actions">
+          <button id="create-scope-cancel-btn" class="btn secondary" type="button">取消</button>
+          <button class="btn primary" data-testid="scope-create-btn" type="submit">新增 Scope</button>
         </div>
       </form>
     </div>

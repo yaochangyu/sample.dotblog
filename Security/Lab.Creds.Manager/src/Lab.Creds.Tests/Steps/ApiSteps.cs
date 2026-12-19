@@ -266,6 +266,15 @@ public sealed class ApiSteps(ScenarioState state)
         resp.EnsureSuccessStatusCode();
     }
 
+    [When("管理員恢復啟用該 Key")]
+    public async Task WhenActivateKey()
+    {
+        var resp = await state.AdminClient.PostAsync(
+            $"/api/admin/keys/{state.PrimaryKey!.KeyId}/activate",
+            null);
+        resp.EnsureSuccessStatusCode();
+    }
+
     [When("管理員停用系統")]
     public async Task WhenDisableSystem()
     {

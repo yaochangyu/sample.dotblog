@@ -263,6 +263,45 @@ public static class AdminKeyEndpoints
             });
         });
 
+        admin.MapPost("/keys/{keyId}/activate", async (
+            string keyId,
+            CredsDbContext db,
+            IApiKeyCache cache,
+            TimeProvider timeProvider,
+            ClaimsPrincipal user,
+            CancellationToken ct) =>
+        {
+            var apiKey = await db.ApiKeys.FirstOrDefaultAsync(k => k.KeyId == keyId, ct);
+            if (apiKey is null)
+            {
+                return Results.NotFound();
+            }
+
+            if (apiKey.Status != ApiKeyStatuses.Active)
+            {
+                var previousStatus = apiKey.Status;
+                apiKey.Status = ApiKeyStatuses.Active;
+                apiKey.RevokedAt = null;
+                apiKey.RevokeReason = null;
+                apiKey.ExpiresAt = null;
+                apiKey.ReplacedByKeyId = null;
+
+                AuditLogger.Add(db, timeProvider, "KeyActivated", "ApiKey", apiKey.KeyId,
+                    user.Identity?.Name ?? "admin",
+                    new { previousStatus });
+
+                await db.SaveChangesAsync(ct);
+            }
+
+            await cache.InvalidateAsync(apiKey.KeyId, ct);
+
+            return Results.Ok(new
+            {
+                apiKey.KeyId,
+                apiKey.Status
+            });
+        });
+
         admin.MapDelete("/keys/{keyId}", async (
             string keyId,
             CredsDbContext db,
