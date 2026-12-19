@@ -136,7 +136,7 @@ namespace Lab.Creds.Core.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CreatedAt");
+                    b.HasIndex("CreatedAt", "Id");
 
                     b.ToTable("AuditLogs", (string)null);
                 });

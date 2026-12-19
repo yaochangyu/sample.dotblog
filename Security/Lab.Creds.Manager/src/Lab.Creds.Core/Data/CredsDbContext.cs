@@ -83,7 +83,7 @@ public class CredsDbContext(DbContextOptions<CredsDbContext> options) : DbContex
             entity.Property(x => x.TargetId).HasMaxLength(64).IsRequired();
             entity.Property(x => x.Actor).HasMaxLength(64).IsRequired();
             entity.Property(x => x.DetailJson).HasColumnType("jsonb").IsRequired();
-            entity.HasIndex(x => x.CreatedAt);
+            entity.HasIndex(x => new { x.CreatedAt, x.Id });
         });
     }
 }

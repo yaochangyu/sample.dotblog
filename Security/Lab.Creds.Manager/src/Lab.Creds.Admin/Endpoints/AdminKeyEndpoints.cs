@@ -385,11 +385,10 @@ public static class AdminKeyEndpoints
             CredsDbContext db,
             string? action,
             string? targetId,
-            int page = 1,
+            string? cursor,
             int pageSize = 20,
             CancellationToken ct = default) =>
         {
-            page = Math.Max(1, page);
             pageSize = Math.Clamp(pageSize, 1, 100);
 
             var query = db.AuditLogs.AsNoTracking();
@@ -402,17 +401,22 @@ public static class AdminKeyEndpoints
                 query = query.Where(a => a.TargetId == targetId);
             }
 
-            var totalCount = await query.CountAsync(ct);
-            var totalPages = totalCount == 0 ? 1 : (int)Math.Ceiling(totalCount / (double)pageSize);
-            if (page > totalPages)
+            if (!string.IsNullOrWhiteSpace(cursor))
             {
-                page = totalPages;
+                if (!TryDecodeAuditCursor(cursor, out var cursorTime, out var cursorId))
+                {
+                    return Results.BadRequest(new { error = "無效的分頁游標 cursor。" });
+                }
+
+                query = query.Where(a =>
+                    a.CreatedAt < cursorTime
+                    || (a.CreatedAt == cursorTime && a.Id.CompareTo(cursorId) < 0));
             }
 
-            var items = await query
+            var fetched = await query
                 .OrderByDescending(a => a.CreatedAt)
-                .Skip((page - 1) * pageSize)
-                .Take(pageSize)
+                .ThenByDescending(a => a.Id)
+                .Take(pageSize + 1)
                 .Select(a => new
                 {
                     a.Id,
@@ -425,13 +429,18 @@ public static class AdminKeyEndpoints
                 })
                 .ToListAsync(ct);
 
+            var hasNext = fetched.Count > pageSize;
+            var items = hasNext ? fetched.Take(pageSize).ToList() : fetched;
+            var nextCursor = hasNext && items.Count > 0
+                ? EncodeAuditCursor(items[^1].CreatedAt, items[^1].Id)
+                : null;
+
             return Results.Ok(new
             {
                 items,
-                page,
                 pageSize,
-                totalCount,
-                totalPages
+                hasNext,
+                nextCursor
             });
         });
     }
@@ -496,6 +505,37 @@ public static class AdminKeyEndpoints
         };
 
         return (apiKey, oneTimeSecret, oneTimePrivatePem, null);
+    }
+
+    private static string EncodeAuditCursor(DateTimeOffset createdAt, Guid id)
+    {
+        var raw = $"{createdAt.UtcTicks}:{id:N}";
+        return Convert.ToBase64String(Encoding.UTF8.GetBytes(raw))
+            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    }
+
+    private static bool TryDecodeAuditCursor(string cursor, out DateTimeOffset createdAt, out Guid id)
+    {
+        createdAt = default;
+        id = default;
+        try
+        {
+            var base64 = cursor.Replace('-', '+').Replace('_', '/');
+            var padded = base64.PadRight(base64.Length + (4 - base64.Length % 4) % 4, '=');
+            var raw = Encoding.UTF8.GetString(Convert.FromBase64String(padded));
+            var parts = raw.Split(':', 2);
+            if (parts.Length != 2 || !long.TryParse(parts[0], out var ticks) || !Guid.TryParse(parts[1], out id))
+            {
+                return false;
+            }
+
+            createdAt = new DateTimeOffset(ticks, TimeSpan.Zero);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static bool ValidatePublicKeyPem(string algorithm, string pem)
