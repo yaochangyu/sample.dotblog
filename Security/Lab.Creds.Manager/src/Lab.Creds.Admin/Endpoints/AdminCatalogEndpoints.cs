@@ -19,7 +19,7 @@ public static class AdminCatalogEndpoints
     public sealed record CreateSystemRequest(string Code, string Name, string? Description);
     public sealed record UpdateSystemRequest(string? Name, string? Description, bool? IsEnabled);
     public sealed record CreateScopeRequest(Guid SystemId, string Name, string? Description);
-    public sealed record UpdateScopeRequest(string? Description, bool? IsEnabled);
+    public sealed record UpdateScopeRequest(string? Name, string? Description, bool? IsEnabled);
 
     public static void MapAdminCatalogEndpoints(this WebApplication app)
     {
@@ -278,6 +278,23 @@ public static class AdminCatalogEndpoints
                 return Results.NotFound();
             }
 
+            var nameChanged = false;
+            if (!string.IsNullOrWhiteSpace(req.Name))
+            {
+                var trimmedName = req.Name.Trim();
+                if (!string.Equals(trimmedName, scope.Name, StringComparison.Ordinal))
+                {
+                    var dup = await db.Scopes.AnyAsync(
+                        s => s.SystemId == scope.SystemId && s.Name == trimmedName && s.Id != scopeId, ct);
+                    if (dup)
+                    {
+                        return Results.Conflict(new { error = $"系統底下已存在 Scope '{trimmedName}'。" });
+                    }
+                    scope.Name = trimmedName;
+                    nameChanged = true;
+                }
+            }
+
             if (req.Description is not null) scope.Description = req.Description.Trim();
             var enabledChanged = req.IsEnabled.HasValue && req.IsEnabled.Value != scope.IsEnabled;
             if (req.IsEnabled.HasValue) scope.IsEnabled = req.IsEnabled.Value;
@@ -287,7 +304,7 @@ public static class AdminCatalogEndpoints
 
             await db.SaveChangesAsync(ct);
 
-            if (enabledChanged)
+            if (enabledChanged || nameChanged)
             {
                 var keyIds = await db.ApiKeyScopes
                     .Where(aks => aks.ScopeId == scopeId)
@@ -297,6 +314,35 @@ public static class AdminCatalogEndpoints
             }
 
             return Results.Ok(new { scope.Id, scope.Name, scope.Description, scope.IsEnabled });
+        });
+
+        admin.MapDelete("/scopes/{scopeId:guid}", async (
+            Guid scopeId,
+            CredsDbContext db,
+            IApiKeyCache cache,
+            TimeProvider timeProvider,
+            ClaimsPrincipal user,
+            CancellationToken ct) =>
+        {
+            var scope = await db.Scopes.FirstOrDefaultAsync(s => s.Id == scopeId, ct);
+            if (scope is null)
+            {
+                return Results.NotFound();
+            }
+
+            var keyIds = await db.ApiKeyScopes
+                .Where(aks => aks.ScopeId == scopeId)
+                .Select(aks => aks.ApiKey.KeyId)
+                .ToListAsync(ct);
+
+            db.Scopes.Remove(scope);
+            AuditLogger.Add(db, timeProvider, "ScopeDeleted", "Scope", scope.Id.ToString(),
+                user.Identity?.Name ?? "admin", new { scope.SystemId, scope.Name });
+
+            await db.SaveChangesAsync(ct);
+            await cache.InvalidateManyAsync(keyIds, ct);
+
+            return Results.NoContent();
         });
     }
 }

@@ -32,6 +32,7 @@ body {
   border-radius: 6px; padding: 14px; margin-bottom: 16px;
 }
 .grid { display: grid; grid-template-columns: 340px 1fr; gap: 16px; }
+.grid-scopes { display: grid; grid-template-columns: 1fr 340px; gap: 16px; align-items: start; }
 .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
 .tab {
   padding: 8px 16px; border: 1px solid var(--border); background: var(--card);

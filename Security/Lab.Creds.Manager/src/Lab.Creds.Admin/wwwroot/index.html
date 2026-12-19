@@ -62,7 +62,10 @@
             <div id="no-system-selected" class="muted">請從左側選擇一個系統來管理其 API Keys。</div>
             <div id="key-panel" class="hidden">
               <div class="panel-header">
-                <h3>金鑰管理：<span id="selected-system-title"></span></h3>
+                <div class="row-between">
+                  <h3>金鑰管理：<span id="selected-system-title"></span></h3>
+                  <button id="edit-system-btn" data-testid="edit-system-btn" class="btn secondary small" type="button">編輯系統</button>
+                </div>
               </div>
 
               <form id="issue-key-form" class="subcard">
@@ -113,21 +116,34 @@
 
       <!-- 分頁 2：Scope Catalog -->
       <section id="panel-scopes" class="panel hidden">
-        <div class="card">
-          <h3>新增 Scope</h3>
-          <form id="scope-form" class="inline-form">
-            <select id="scope-system" data-testid="scope-system" required></select>
-            <input id="scope-name" data-testid="scope-name" placeholder="Scope 名稱 (如 orders:read)" required />
-            <input id="scope-description" data-testid="scope-description" placeholder="說明" />
-            <button class="btn primary" data-testid="scope-create-btn" type="submit">新增 Scope</button>
-          </form>
-          <h3>Scope 清單</h3>
-          <table>
-            <thead>
-              <tr><th>所屬系統</th><th>名稱</th><th>說明</th><th>狀態</th><th>操作</th></tr>
-            </thead>
-            <tbody id="scopes-table-body"></tbody>
-          </table>
+        <div class="grid-scopes">
+          <div class="card">
+            <h3>Scope 清單</h3>
+            <table>
+              <thead>
+                <tr><th>所屬系統</th><th>名稱</th><th>說明</th><th>狀態</th><th>操作</th></tr>
+              </thead>
+              <tbody id="scopes-table-body"></tbody>
+            </table>
+          </div>
+          <div class="card">
+            <h3>新增 Scope</h3>
+            <form id="scope-form">
+              <div class="field">
+                <label for="scope-system">所屬系統</label>
+                <select id="scope-system" data-testid="scope-system" required></select>
+              </div>
+              <div class="field">
+                <label for="scope-name">Scope 名稱</label>
+                <input id="scope-name" data-testid="scope-name" placeholder="如 orders:read" required />
+              </div>
+              <div class="field">
+                <label for="scope-description">說明</label>
+                <input id="scope-description" data-testid="scope-description" placeholder="用途說明" />
+              </div>
+              <button class="btn primary" data-testid="scope-create-btn" type="submit">新增 Scope</button>
+            </form>
+          </div>
         </div>
       </section>
 
@@ -233,6 +249,74 @@
         <div class="modal-actions">
           <button id="edit-scopes-cancel-btn" class="btn secondary" type="button">取消</button>
           <button class="btn primary" data-testid="edit-scopes-confirm-btn" type="submit">儲存 Scopes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 編輯系統 Modal -->
+  <div id="edit-system-modal" class="modal hidden" data-testid="edit-system-modal">
+    <div class="modal-content">
+      <h3>編輯系統</h3>
+      <form id="edit-system-form">
+        <div class="field">
+          <label for="edit-system-name">系統名稱</label>
+          <input id="edit-system-name" data-testid="edit-system-name" type="text" required />
+        </div>
+        <div class="field">
+          <label for="edit-system-description">說明</label>
+          <input id="edit-system-description" data-testid="edit-system-description" type="text" />
+        </div>
+        <div class="field">
+          <label class="checkbox-item">
+            <input id="edit-system-enabled" data-testid="edit-system-enabled" type="checkbox" />
+            <span>啟用此系統</span>
+          </label>
+        </div>
+        <div class="modal-actions">
+          <button id="edit-system-cancel-btn" class="btn secondary" type="button">取消</button>
+          <button class="btn primary" data-testid="edit-system-confirm-btn" type="submit">儲存變更</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 編輯 Scope Modal -->
+  <div id="edit-scope-modal" class="modal hidden" data-testid="edit-scope-modal">
+    <div class="modal-content">
+      <h3>編輯 Scope</h3>
+      <form id="edit-scope-form">
+        <div class="field">
+          <label for="edit-scope-name">Scope 名稱</label>
+          <input id="edit-scope-name" data-testid="edit-scope-name" type="text" required />
+        </div>
+        <div class="field">
+          <label for="edit-scope-description">說明</label>
+          <input id="edit-scope-description" data-testid="edit-scope-description" type="text" />
+        </div>
+        <div class="field">
+          <label class="checkbox-item">
+            <input id="edit-scope-enabled" data-testid="edit-scope-enabled" type="checkbox" />
+            <span>啟用此 Scope</span>
+          </label>
+        </div>
+        <div class="modal-actions">
+          <button id="edit-scope-cancel-btn" class="btn secondary" type="button">取消</button>
+          <button class="btn primary" data-testid="edit-scope-confirm-btn" type="submit">儲存變更</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 刪除 Scope Modal -->
+  <div id="delete-scope-modal" class="modal hidden" data-testid="delete-scope-modal">
+    <div class="modal-content">
+      <h3>刪除 Scope</h3>
+      <p class="warning">確定要刪除 Scope <code id="delete-scope-name"></code> 嗎？已綁定此 Scope 的 Key 權限也會同步移除。</p>
+      <form id="delete-scope-form">
+        <div class="modal-actions">
+          <button id="delete-scope-cancel-btn" class="btn secondary" type="button">取消</button>
+          <button class="btn danger" data-testid="delete-scope-confirm-btn" type="submit">確認刪除</button>
         </div>
       </form>
     </div>

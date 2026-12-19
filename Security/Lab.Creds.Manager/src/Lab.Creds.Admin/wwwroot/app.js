@@ -3,7 +3,8 @@ const state = {
   scopes: [],
   selectedSystemId: null,
   keys: [],
-  pendingKeyId: null
+  pendingKeyId: null,
+  pendingScopeId: null
 };
 
 async function api(url, options = {}) {
@@ -142,6 +143,39 @@ async function selectSystem(systemId) {
   await loadKeys(systemId);
 }
 
+document.getElementById('edit-system-btn').addEventListener('click', () => {
+  const sys = state.systems.find((s) => s.id === state.selectedSystemId);
+  if (!sys) return;
+  document.getElementById('edit-system-name').value = sys.name || '';
+  document.getElementById('edit-system-description').value = sys.description || '';
+  document.getElementById('edit-system-enabled').checked = Boolean(sys.isEnabled);
+  document.getElementById('edit-system-modal').classList.remove('hidden');
+});
+
+document.getElementById('edit-system-cancel-btn').addEventListener('click', () => {
+  document.getElementById('edit-system-modal').classList.add('hidden');
+});
+
+document.getElementById('edit-system-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!state.selectedSystemId) return;
+  const name = document.getElementById('edit-system-name').value.trim();
+  const description = document.getElementById('edit-system-description').value.trim();
+  const isEnabled = document.getElementById('edit-system-enabled').checked;
+
+  await api(`/api/admin/systems/${state.selectedSystemId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ name, description, isEnabled })
+  });
+
+  document.getElementById('edit-system-modal').classList.add('hidden');
+  await Promise.all([loadSystems(), loadScopes()]);
+  const updated = state.systems.find((s) => s.id === state.selectedSystemId);
+  if (updated) {
+    document.getElementById('selected-system-title').textContent = `${updated.name} (${updated.code})`;
+  }
+});
+
 document.getElementById('system-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const code = document.getElementById('system-code').value.trim();
@@ -171,18 +205,78 @@ function renderScopesTable() {
       <td><code>${escapeHtml(s.name)}</code></td>
       <td>${escapeHtml(s.description || '')}</td>
       <td><span class="badge ${s.isEnabled ? 'Active' : 'Revoked'}">${s.isEnabled ? '啟用' : '停用'}</span></td>
-      <td><button class="btn secondary small" type="button">${s.isEnabled ? '停用' : '啟用'}</button></td>
+      <td>
+        <div class="actions-bar" style="margin-top: 0;">
+          <button class="btn secondary small" data-testid="edit-scope-btn" type="button">編輯</button>
+          <button class="btn secondary small" data-testid="toggle-scope-btn" type="button">${s.isEnabled ? '停用' : '啟用'}</button>
+          <button class="btn danger small" data-testid="delete-scope-btn" type="button">刪除</button>
+        </div>
+      </td>
     `;
-    tr.querySelector('button').addEventListener('click', async () => {
+    tr.querySelector('[data-testid="edit-scope-btn"]').addEventListener('click', () => openEditScopeModal(s));
+    tr.querySelector('[data-testid="toggle-scope-btn"]').addEventListener('click', async () => {
       await api(`/api/admin/scopes/${s.id}`, {
         method: 'PATCH',
         body: JSON.stringify({ isEnabled: !s.isEnabled })
       });
-      await loadScopes();
+      await Promise.all([loadScopes(), state.selectedSystemId ? loadKeys(state.selectedSystemId) : Promise.resolve()]);
     });
+    tr.querySelector('[data-testid="delete-scope-btn"]').addEventListener('click', () => openDeleteScopeModal(s));
     tbody.appendChild(tr);
   }
 }
+
+function openEditScopeModal(scope) {
+  state.pendingScopeId = scope.id;
+  document.getElementById('edit-scope-name').value = scope.name || '';
+  document.getElementById('edit-scope-description').value = scope.description || '';
+  document.getElementById('edit-scope-enabled').checked = Boolean(scope.isEnabled);
+  document.getElementById('edit-scope-modal').classList.remove('hidden');
+}
+
+document.getElementById('edit-scope-cancel-btn').addEventListener('click', () => {
+  document.getElementById('edit-scope-modal').classList.add('hidden');
+  state.pendingScopeId = null;
+});
+
+document.getElementById('edit-scope-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!state.pendingScopeId) return;
+  const scopeId = state.pendingScopeId;
+  const name = document.getElementById('edit-scope-name').value.trim();
+  const description = document.getElementById('edit-scope-description').value.trim();
+  const isEnabled = document.getElementById('edit-scope-enabled').checked;
+  document.getElementById('edit-scope-modal').classList.add('hidden');
+  state.pendingScopeId = null;
+
+  await api(`/api/admin/scopes/${scopeId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ name, description, isEnabled })
+  });
+  await Promise.all([loadScopes(), state.selectedSystemId ? loadKeys(state.selectedSystemId) : Promise.resolve()]);
+});
+
+function openDeleteScopeModal(scope) {
+  state.pendingScopeId = scope.id;
+  document.getElementById('delete-scope-name').textContent = `${scope.name} (${scope.systemName})`;
+  document.getElementById('delete-scope-modal').classList.remove('hidden');
+}
+
+document.getElementById('delete-scope-cancel-btn').addEventListener('click', () => {
+  document.getElementById('delete-scope-modal').classList.add('hidden');
+  state.pendingScopeId = null;
+});
+
+document.getElementById('delete-scope-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!state.pendingScopeId) return;
+  const scopeId = state.pendingScopeId;
+  document.getElementById('delete-scope-modal').classList.add('hidden');
+  state.pendingScopeId = null;
+
+  await api(`/api/admin/scopes/${scopeId}`, { method: 'DELETE' });
+  await Promise.all([loadScopes(), state.selectedSystemId ? loadKeys(state.selectedSystemId) : Promise.resolve()]);
+});
 
 function renderIssueScopesCheckboxes() {
   const box = document.getElementById('issue-scopes-box');
