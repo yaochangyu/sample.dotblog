@@ -1,0 +1,472 @@
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using Lab.Creds.Admin.Services;
+using Lab.Creds.Core.Caching;
+using Lab.Creds.Core.Data;
+using Lab.Creds.Core.Entities;
+using Lab.Creds.Core.Security;
+using Lab.Creds.Core.Signing;
+using Microsoft.EntityFrameworkCore;
+using NSec.Cryptography;
+
+namespace Lab.Creds.Admin.Endpoints;
+
+public static class AdminKeyEndpoints
+{
+    public sealed record IssueKeyRequest(
+        string Algorithm,
+        Guid[]? ScopeIds,
+        string? PublicKeyPem = null,
+        DateTimeOffset? ExpiresAt = null);
+
+    public sealed record RotateKeyRequest(
+        int GracePeriodSeconds = 86400,
+        string? PublicKeyPem = null,
+        Guid[]? ScopeIds = null);
+
+    public sealed record RevokeKeyRequest(string? Reason);
+    public sealed record UpdateKeyScopesRequest(Guid[] ScopeIds);
+
+    public static void MapAdminKeyEndpoints(this WebApplication app)
+    {
+        var admin = app.MapGroup("/api/admin").RequireAuthorization();
+
+        admin.MapGet("/systems/{systemId:guid}/keys", async (
+            Guid systemId,
+            CredsDbContext db,
+            CancellationToken ct) =>
+        {
+            var keys = await db.ApiKeys
+                .AsNoTracking()
+                .Where(k => k.SystemId == systemId)
+                .OrderByDescending(k => k.CreatedAt)
+                .Select(k => new
+                {
+                    k.Id,
+                    k.KeyId,
+                    k.Algorithm,
+                    k.SecretHint,
+                    hasPublicKey = k.PublicKeyPem != null,
+                    k.Status,
+                    k.ExpiresAt,
+                    k.ReplacedByKeyId,
+                    k.RevokedAt,
+                    k.RevokeReason,
+                    k.CreatedAt,
+                    scopes = k.ApiKeyScopes.Select(aks => new
+                    {
+                        aks.Scope.Id,
+                        aks.Scope.Name,
+                        aks.Scope.IsEnabled
+                    })
+                })
+                .ToListAsync(ct);
+
+            return Results.Ok(keys);
+        });
+
+        admin.MapPost("/systems/{systemId:guid}/keys", async (
+            Guid systemId,
+            IssueKeyRequest req,
+            CredsDbContext db,
+            ISecretProtector secretProtector,
+            TimeProvider timeProvider,
+            ClaimsPrincipal user,
+            CancellationToken ct) =>
+        {
+            var systemExists = await db.Systems.AnyAsync(s => s.Id == systemId, ct);
+            if (!systemExists)
+            {
+                return Results.NotFound(new { error = "找不到指定系統。" });
+            }
+
+            if (!KeyAlgorithms.All.Contains(req.Algorithm))
+            {
+                return Results.BadRequest(new { error = $"不支援的演算法：{req.Algorithm}" });
+            }
+
+            var scopeIds = (req.ScopeIds ?? []).Distinct().ToArray();
+            if (scopeIds.Length > 0)
+            {
+                var validCount = await db.Scopes.CountAsync(
+                    s => s.SystemId == systemId && scopeIds.Contains(s.Id), ct);
+                if (validCount != scopeIds.Length)
+                {
+                    return Results.BadRequest(new { error = "包含無效或不屬於該系統的 ScopeId。" });
+                }
+            }
+
+            var now = timeProvider.GetUtcNow();
+            var (apiKey, oneTimeSecret, oneTimePrivatePem, validationError) = CreateApiKeyEntity(
+                systemId,
+                req.Algorithm,
+                req.PublicKeyPem,
+                req.ExpiresAt,
+                scopeIds,
+                secretProtector,
+                now);
+
+            if (validationError is not null)
+            {
+                return Results.BadRequest(new { error = validationError });
+            }
+
+            db.ApiKeys.Add(apiKey!);
+            AuditLogger.Add(db, timeProvider, "KeyIssued", "ApiKey", apiKey!.KeyId,
+                user.Identity?.Name ?? "admin",
+                new { apiKey.SystemId, apiKey.Algorithm, scopeCount = scopeIds.Length });
+
+            await db.SaveChangesAsync(ct);
+
+            return Results.Created($"/api/admin/keys/{apiKey.KeyId}", new
+            {
+                apiKey.Id,
+                apiKey.KeyId,
+                apiKey.Algorithm,
+                apiKey.SecretHint,
+                apiKey.Status,
+                apiKey.ExpiresAt,
+                apiKey.CreatedAt,
+                secret = oneTimeSecret,
+                privateKeyPem = oneTimePrivatePem
+            });
+        });
+
+        admin.MapPost("/keys/{keyId}/rotate", async (
+            string keyId,
+            RotateKeyRequest req,
+            CredsDbContext db,
+            ISecretProtector secretProtector,
+            IApiKeyCache cache,
+            TimeProvider timeProvider,
+            ClaimsPrincipal user,
+            CancellationToken ct) =>
+        {
+            if (req.GracePeriodSeconds < 0)
+            {
+                return Results.BadRequest(new { error = "gracePeriodSeconds 不可為負數。" });
+            }
+
+            var oldKey = await db.ApiKeys
+                .Include(k => k.ApiKeyScopes)
+                .FirstOrDefaultAsync(k => k.KeyId == keyId, ct);
+
+            if (oldKey is null)
+            {
+                return Results.NotFound();
+            }
+
+            if (oldKey.Status == ApiKeyStatuses.Revoked)
+            {
+                return Results.Conflict(new { error = "已註銷的 Key 無法重發。" });
+            }
+
+            var now = timeProvider.GetUtcNow();
+            var scopeIds = req.ScopeIds is not null
+                ? req.ScopeIds.Distinct().ToArray()
+                : oldKey.ApiKeyScopes.Select(s => s.ScopeId).ToArray();
+
+            var (newKey, oneTimeSecret, oneTimePrivatePem, validationError) = CreateApiKeyEntity(
+                oldKey.SystemId,
+                oldKey.Algorithm,
+                req.PublicKeyPem,
+                null,
+                scopeIds,
+                secretProtector,
+                now);
+
+            if (validationError is not null)
+            {
+                return Results.BadRequest(new { error = validationError });
+            }
+
+            oldKey.ReplacedByKeyId = newKey!.KeyId;
+            if (req.GracePeriodSeconds == 0)
+            {
+                oldKey.Status = ApiKeyStatuses.Revoked;
+                oldKey.RevokedAt = now;
+                oldKey.RevokeReason = "Rotated immediately";
+            }
+            else
+            {
+                oldKey.Status = ApiKeyStatuses.Rotating;
+                oldKey.ExpiresAt = now.AddSeconds(req.GracePeriodSeconds);
+            }
+
+            db.ApiKeys.Add(newKey);
+            AuditLogger.Add(db, timeProvider, "KeyRotated", "ApiKey", oldKey.KeyId,
+                user.Identity?.Name ?? "admin",
+                new
+                {
+                    oldKeyId = oldKey.KeyId,
+                    newKeyId = newKey.KeyId,
+                    req.GracePeriodSeconds,
+                    oldKeyExpiresAt = oldKey.ExpiresAt
+                });
+
+            await db.SaveChangesAsync(ct);
+            await cache.InvalidateAsync(oldKey.KeyId, ct);
+
+            return Results.Ok(new
+            {
+                newKey.Id,
+                newKey.KeyId,
+                newKey.Algorithm,
+                newKey.SecretHint,
+                newKey.Status,
+                newKey.CreatedAt,
+                secret = oneTimeSecret,
+                privateKeyPem = oneTimePrivatePem,
+                replacedKeyId = oldKey.KeyId,
+                replacedKeyStatus = oldKey.Status,
+                replacedKeyExpiresAt = oldKey.ExpiresAt
+            });
+        });
+
+        admin.MapPost("/keys/{keyId}/revoke", async (
+            string keyId,
+            RevokeKeyRequest? req,
+            CredsDbContext db,
+            IApiKeyCache cache,
+            TimeProvider timeProvider,
+            ClaimsPrincipal user,
+            CancellationToken ct) =>
+        {
+            var apiKey = await db.ApiKeys.FirstOrDefaultAsync(k => k.KeyId == keyId, ct);
+            if (apiKey is null)
+            {
+                return Results.NotFound();
+            }
+
+            if (apiKey.Status != ApiKeyStatuses.Revoked)
+            {
+                apiKey.Status = ApiKeyStatuses.Revoked;
+                apiKey.RevokedAt = timeProvider.GetUtcNow();
+                apiKey.RevokeReason = string.IsNullOrWhiteSpace(req?.Reason) ? "Revoked by admin" : req!.Reason.Trim();
+
+                AuditLogger.Add(db, timeProvider, "KeyRevoked", "ApiKey", apiKey.KeyId,
+                    user.Identity?.Name ?? "admin",
+                    new { apiKey.RevokeReason });
+
+                await db.SaveChangesAsync(ct);
+            }
+
+            await cache.InvalidateAsync(apiKey.KeyId, ct);
+
+            return Results.Ok(new
+            {
+                apiKey.KeyId,
+                apiKey.Status,
+                apiKey.RevokedAt,
+                apiKey.RevokeReason
+            });
+        });
+
+        admin.MapDelete("/keys/{keyId}", async (
+            string keyId,
+            CredsDbContext db,
+            IApiKeyCache cache,
+            TimeProvider timeProvider,
+            ClaimsPrincipal user,
+            CancellationToken ct) =>
+        {
+            var apiKey = await db.ApiKeys.FirstOrDefaultAsync(k => k.KeyId == keyId, ct);
+            if (apiKey is null)
+            {
+                return Results.NotFound();
+            }
+
+            db.ApiKeys.Remove(apiKey);
+            AuditLogger.Add(db, timeProvider, "KeyDeleted", "ApiKey", apiKey.KeyId,
+                user.Identity?.Name ?? "admin",
+                new { apiKey.SystemId, apiKey.Algorithm, previousStatus = apiKey.Status });
+
+            await db.SaveChangesAsync(ct);
+            await cache.InvalidateAsync(apiKey.KeyId, ct);
+
+            return Results.NoContent();
+        });
+
+        admin.MapPut("/keys/{keyId}/scopes", async (
+            string keyId,
+            UpdateKeyScopesRequest req,
+            CredsDbContext db,
+            IApiKeyCache cache,
+            TimeProvider timeProvider,
+            ClaimsPrincipal user,
+            CancellationToken ct) =>
+        {
+            var apiKey = await db.ApiKeys
+                .Include(k => k.ApiKeyScopes)
+                .FirstOrDefaultAsync(k => k.KeyId == keyId, ct);
+
+            if (apiKey is null)
+            {
+                return Results.NotFound();
+            }
+
+            var scopeIds = (req.ScopeIds ?? []).Distinct().ToArray();
+            var scopes = await db.Scopes
+                .Where(s => s.SystemId == apiKey.SystemId && scopeIds.Contains(s.Id))
+                .ToListAsync(ct);
+
+            if (scopes.Count != scopeIds.Length)
+            {
+                return Results.BadRequest(new { error = "包含無效或不屬於該系統的 ScopeId。" });
+            }
+
+            var now = timeProvider.GetUtcNow();
+            db.ApiKeyScopes.RemoveRange(apiKey.ApiKeyScopes);
+            foreach (var scopeId in scopeIds)
+            {
+                db.ApiKeyScopes.Add(new ApiKeyScope
+                {
+                    ApiKeyId = apiKey.Id,
+                    ScopeId = scopeId,
+                    GrantedAt = now
+                });
+            }
+
+            AuditLogger.Add(db, timeProvider, "KeyScopesUpdated", "ApiKey", apiKey.KeyId,
+                user.Identity?.Name ?? "admin",
+                new { scopes = scopes.Select(s => s.Name).ToArray() });
+
+            await db.SaveChangesAsync(ct);
+            await cache.InvalidateAsync(apiKey.KeyId, ct);
+
+            return Results.Ok(new
+            {
+                apiKey.KeyId,
+                scopes = scopes.Select(s => new { s.Id, s.Name, s.IsEnabled })
+            });
+        });
+
+        admin.MapGet("/audit-logs", async (
+            CredsDbContext db,
+            string? action,
+            string? targetId,
+            int page = 1,
+            int pageSize = 50,
+            CancellationToken ct = default) =>
+        {
+            page = Math.Max(1, page);
+            pageSize = Math.Clamp(pageSize, 1, 100);
+
+            var query = db.AuditLogs.AsNoTracking();
+            if (!string.IsNullOrWhiteSpace(action))
+            {
+                query = query.Where(a => a.Action == action);
+            }
+            if (!string.IsNullOrWhiteSpace(targetId))
+            {
+                query = query.Where(a => a.TargetId == targetId);
+            }
+
+            var items = await query
+                .OrderByDescending(a => a.CreatedAt)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .Select(a => new
+                {
+                    a.Id,
+                    a.Action,
+                    a.TargetType,
+                    a.TargetId,
+                    a.Actor,
+                    a.DetailJson,
+                    a.CreatedAt
+                })
+                .ToListAsync(ct);
+
+            return Results.Ok(items);
+        });
+    }
+
+    private static (ApiKey? Entity, string? Secret, string? PrivatePem, string? Error) CreateApiKeyEntity(
+        Guid systemId,
+        string algorithm,
+        string? suppliedPublicKeyPem,
+        DateTimeOffset? expiresAt,
+        Guid[] scopeIds,
+        ISecretProtector secretProtector,
+        DateTimeOffset now)
+    {
+        var keyId = $"ak_live_{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8))}";
+        string? encryptedSecret = null;
+        string? secretHint = null;
+        string? publicKeyPem = null;
+        string? oneTimeSecret = null;
+        string? oneTimePrivatePem = null;
+
+        if (algorithm == KeyAlgorithms.HmacSha256)
+        {
+            oneTimeSecret = $"sk_live_{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16))}";
+            encryptedSecret = secretProtector.Protect(oneTimeSecret);
+            secretHint = $"****{oneTimeSecret[^4..]}";
+        }
+        else
+        {
+            if (string.IsNullOrWhiteSpace(suppliedPublicKeyPem))
+            {
+                var pair = AsymmetricKeyGenerator.Generate(algorithm);
+                publicKeyPem = pair.PublicKeyPem;
+                oneTimePrivatePem = pair.PrivateKeyPem;
+            }
+            else
+            {
+                if (!ValidatePublicKeyPem(algorithm, suppliedPublicKeyPem))
+                {
+                    return (null, null, null, $"提供的 {algorithm} 公鑰 PEM 格式無效。");
+                }
+                publicKeyPem = suppliedPublicKeyPem.Trim();
+            }
+        }
+
+        var apiKey = new ApiKey
+        {
+            Id = Guid.NewGuid(),
+            SystemId = systemId,
+            KeyId = keyId,
+            Algorithm = algorithm,
+            EncryptedSecret = encryptedSecret,
+            SecretHint = secretHint,
+            PublicKeyPem = publicKeyPem,
+            Status = ApiKeyStatuses.Active,
+            ExpiresAt = expiresAt,
+            CreatedAt = now,
+            ApiKeyScopes = scopeIds.Select(sid => new ApiKeyScope
+            {
+                ScopeId = sid,
+                GrantedAt = now
+            }).ToList()
+        };
+
+        return (apiKey, oneTimeSecret, oneTimePrivatePem, null);
+    }
+
+    private static bool ValidatePublicKeyPem(string algorithm, string pem)
+    {
+        try
+        {
+            if (algorithm == KeyAlgorithms.EcdsaP256)
+            {
+                using var ecdsa = ECDsa.Create();
+                ecdsa.ImportFromPem(pem);
+                return ecdsa.KeySize == 256;
+            }
+
+            if (algorithm == KeyAlgorithms.Ed25519)
+            {
+                var bytes = Encoding.ASCII.GetBytes(pem.Trim());
+                return PublicKey.TryImport(SignatureAlgorithm.Ed25519, bytes, KeyBlobFormat.PkixPublicKeyText, out _);
+            }
+
+            return false;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+}

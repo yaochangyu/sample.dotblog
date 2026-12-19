@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab.Creds.Admin — 憑證與簽章管理後台</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <div>
+        <h1>Lab.Creds.Admin</h1>
+        <p class="subtitle">API Key、HMAC / 非對稱簽章與 Scope 管理後台</p>
+      </div>
+      <div id="user-controls" class="hidden">
+        <span id="current-user" class="badge"></span>
+        <button id="logout-btn" class="btn secondary" type="button">登出</button>
+      </div>
+    </header>
+
+    <!-- 登入表單 -->
+    <section id="login-section" class="card">
+      <h2>管理員登入</h2>
+      <form id="login-form" data-testid="login-form">
+        <div class="field">
+          <label for="login-username">帳號</label>
+          <input id="login-username" data-testid="login-username" type="text" required autocomplete="username" />
+        </div>
+        <div class="field">
+          <label for="login-password">密碼</label>
+          <input id="login-password" data-testid="login-password" type="password" required autocomplete="current-password" />
+        </div>
+        <p id="login-error" class="error hidden"></p>
+        <button class="btn primary" data-testid="login-submit" type="submit">登入</button>
+      </form>
+    </section>
+
+    <!-- 後台工作區 -->
+    <main id="admin-workspace" data-testid="admin-workspace" class="hidden">
+      <nav class="tabs">
+        <button class="tab active" data-tab="systems" data-testid="tab-systems" type="button">系統與金鑰管理</button>
+        <button class="tab" data-tab="scopes" data-testid="tab-scopes" type="button">Scope Catalog</button>
+        <button class="tab" data-tab="audit" data-testid="tab-audit" type="button">稽核紀錄</button>
+      </nav>
+
+      <!-- 分頁 1：系統與金鑰 -->
+      <section id="panel-systems" class="panel">
+        <div class="grid">
+          <div class="card">
+            <h3>新增系統</h3>
+            <form id="system-form" class="inline-form">
+              <input id="system-code" data-testid="system-code" placeholder="系統代碼 (如 billing-service)" required />
+              <input id="system-name" data-testid="system-name" placeholder="系統名稱" required />
+              <button class="btn primary" data-testid="system-create-btn" type="submit">建立系統</button>
+            </form>
+            <h3>系統列表</h3>
+            <div id="systems-list" class="list"></div>
+          </div>
+
+          <div class="card">
+            <div id="no-system-selected" class="muted">請從左側選擇一個系統來管理其 API Keys。</div>
+            <div id="key-panel" class="hidden">
+              <div class="panel-header">
+                <h3>金鑰管理：<span id="selected-system-title"></span></h3>
+              </div>
+
+              <form id="issue-key-form" class="subcard">
+                <h4>頒發新 Key</h4>
+                <div class="row">
+                  <div class="field">
+                    <label for="key-algorithm">簽章演算法</label>
+                    <select id="key-algorithm" data-testid="key-algorithm">
+                      <option value="HMAC-SHA256">HMAC-SHA256（對稱式）</option>
+                      <option value="ECDSA-P256">ECDSA-P256（非對稱）</option>
+                      <option value="ED25519">ED25519（非對稱）</option>
+                    </select>
+                  </div>
+                  <div id="asymmetric-mode-box" class="field hidden">
+                    <label>非對稱金鑰來源</label>
+                    <div class="checkbox-group" style="margin-bottom: 8px;">
+                      <label class="checkbox-item">
+                        <input type="radio" name="asym-source" value="generate" data-testid="asym-mode-generate" checked />
+                        <span>由本系統代產金鑰對（提供一次性私鑰下載）</span>
+                      </label>
+                      <label class="checkbox-item">
+                        <input type="radio" name="asym-source" value="upload" data-testid="asym-mode-upload" />
+                        <span>自行貼上呼叫端公鑰 PEM（私鑰不經手本系統）</span>
+                      </label>
+                    </div>
+                    <p id="asym-mode-hint" class="muted" style="margin: 0 0 8px;">
+                      本系統將產生公私鑰對，僅儲存公鑰於資料庫，並提供一次性私鑰給呼叫端簽章。
+                    </p>
+                    <div id="public-pem-input-box" class="hidden">
+                      <label for="key-public-pem">呼叫端公鑰 PEM（SPKI 格式）</label>
+                      <textarea id="key-public-pem" rows="4" placeholder="-----BEGIN PUBLIC KEY-----&#10;...&#10;-----END PUBLIC KEY-----"></textarea>
+                    </div>
+                  </div>
+                </div>
+                <div class="field">
+                  <label>授權 Scopes</label>
+                  <div id="issue-scopes-box" class="checkbox-group"></div>
+                </div>
+                <button class="btn primary" data-testid="key-issue-btn" type="submit">頒發 Key</button>
+              </form>
+
+              <h4>已頒發 Keys</h4>
+              <div id="keys-list" class="list"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 分頁 2：Scope Catalog -->
+      <section id="panel-scopes" class="panel hidden">
+        <div class="card">
+          <h3>新增 Scope</h3>
+          <form id="scope-form" class="inline-form">
+            <select id="scope-system" data-testid="scope-system" required></select>
+            <input id="scope-name" data-testid="scope-name" placeholder="Scope 名稱 (如 orders:read)" required />
+            <input id="scope-description" data-testid="scope-description" placeholder="說明" />
+            <button class="btn primary" data-testid="scope-create-btn" type="submit">新增 Scope</button>
+          </form>
+          <h3>Scope 清單</h3>
+          <table>
+            <thead>
+              <tr><th>所屬系統</th><th>名稱</th><th>說明</th><th>狀態</th><th>操作</th></tr>
+            </thead>
+            <tbody id="scopes-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 分頁 3：稽核紀錄 -->
+      <section id="panel-audit" class="panel hidden">
+        <div class="card">
+          <div class="panel-header">
+            <h3>稽核紀錄</h3>
+            <button id="refresh-audit-btn" class="btn secondary" type="button">重新整理</button>
+          </div>
+          <table data-testid="audit-log-table">
+            <thead>
+              <tr><th>時間</th><th>操作</th><th>目標</th><th>執行者</th><th>摘要</th></tr>
+            </thead>
+            <tbody id="audit-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 一次性憑證提示視窗 -->
+  <div id="one-time-modal" class="modal hidden" data-testid="one-time-credential-modal">
+    <div class="modal-content">
+      <h3 id="one-time-title">一次性憑證（請立即保存）</h3>
+      <p id="one-time-desc" class="warning">此明文 Secret / 私鑰僅顯示這一次，關閉視窗後系統無法再次取回。</p>
+      <div class="field">
+        <label>Key ID（X-Key-Id）</label>
+        <div class="row-between">
+          <code id="one-time-key-id" data-testid="one-time-key-id"></code>
+          <button id="copy-key-id-btn" class="btn secondary small" type="button">複製 KeyId</button>
+        </div>
+      </div>
+      <div class="field">
+        <label id="one-time-value-label">憑證內容</label>
+        <pre id="one-time-value" data-testid="one-time-credential-value" class="code-box"></pre>
+      </div>
+      <div class="modal-actions">
+        <button id="copy-cred-btn" class="btn secondary" type="button">複製憑證</button>
+        <button id="download-pem-btn" class="btn secondary hidden" type="button">下載私鑰 .pem</button>
+        <button id="close-modal-btn" class="btn primary" data-testid="one-time-modal-close" type="button">我已保存並關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 重發 Key Modal -->
+  <div id="rotate-modal" class="modal hidden" data-testid="rotate-modal">
+    <div class="modal-content">
+      <h3>重發 Key（Rotate）</h3>
+      <form id="rotate-form">
+        <div class="field">
+          <label for="rotate-grace-seconds">舊 Key 寬限期（秒，0 代表立即失效）</label>
+          <input id="rotate-grace-seconds" data-testid="rotate-grace-seconds" type="number" min="0" value="86400" required />
+        </div>
+        <div class="modal-actions">
+          <button id="rotate-cancel-btn" class="btn secondary" type="button">取消</button>
+          <button class="btn primary" data-testid="rotate-confirm-btn" type="submit">確認重發</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 註銷 Key Modal -->
+  <div id="revoke-modal" class="modal hidden" data-testid="revoke-modal">
+    <div class="modal-content">
+      <h3>註銷 Key（Revoke）</h3>
+      <form id="revoke-form">
+        <div class="field">
+          <label for="revoke-reason">註銷原因</label>
+          <input id="revoke-reason" data-testid="revoke-reason" type="text" value="Revoked by admin" required />
+        </div>
+        <div class="modal-actions">
+          <button id="revoke-cancel-btn" class="btn secondary" type="button">取消</button>
+          <button class="btn danger" data-testid="revoke-confirm-btn" type="submit">確認註銷</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 刪除 Key Modal -->
+  <div id="delete-modal" class="modal hidden" data-testid="delete-modal">
+    <div class="modal-content">
+      <h3>刪除 Key（Delete）</h3>
+      <p class="warning">確定要永久刪除 <code id="delete-key-id"></code> 嗎？此操作無法復原。</p>
+      <form id="delete-form">
+        <div class="modal-actions">
+          <button id="delete-cancel-btn" class="btn secondary" type="button">取消</button>
+          <button class="btn danger" data-testid="delete-confirm-btn" type="submit">確認刪除</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 編輯 Key Scopes Modal -->
+  <div id="edit-scopes-modal" class="modal hidden" data-testid="edit-scopes-modal">
+    <div class="modal-content">
+      <h3>編輯 Key Scopes</h3>
+      <p class="muted">目標 Key：<code id="edit-scopes-key-id"></code>（變更後立即生效，無須重發 Key）</p>
+      <form id="edit-scopes-form">
+        <div class="field">
+          <div id="edit-scopes-box" class="checkbox-group"></div>
+        </div>
+        <div class="modal-actions">
+          <button id="edit-scopes-cancel-btn" class="btn secondary" type="button">取消</button>
+          <button class="btn primary" data-testid="edit-scopes-confirm-btn" type="submit">儲存 Scopes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

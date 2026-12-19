@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Lab.Creds.Admin/Lab.Creds.Admin.csproj" />
+    <Project Path="src/Lab.Creds.Core/Lab.Creds.Core.csproj" />
+    <Project Path="src/Lab.Creds.Tests/Lab.Creds.Tests.csproj" />
+    <Project Path="src/Lab.Creds.WebApi/Lab.Creds.WebApi.csproj" />
+  </Folder>
+</Solution>

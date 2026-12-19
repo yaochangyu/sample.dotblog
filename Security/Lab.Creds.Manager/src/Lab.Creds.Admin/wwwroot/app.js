@@ -1,0 +1,524 @@
+const state = {
+  systems: [],
+  scopes: [],
+  selectedSystemId: null,
+  keys: [],
+  pendingKeyId: null
+};
+
+async function api(url, options = {}) {
+  const res = await fetch(url, {
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    ...options
+  });
+  if (res.status === 401 && !url.includes('/api/admin/auth/login')) {
+    showLogin();
+    throw new Error('Unauthorized');
+  }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || `HTTP ${res.status}`);
+  }
+  const text = await res.text();
+  return text ? JSON.parse(text) : null;
+}
+
+function showLogin() {
+  document.getElementById('login-section').classList.remove('hidden');
+  document.getElementById('admin-workspace').classList.add('hidden');
+  document.getElementById('user-controls').classList.add('hidden');
+}
+
+function showWorkspace(username) {
+  document.getElementById('login-section').classList.add('hidden');
+  document.getElementById('admin-workspace').classList.remove('hidden');
+  document.getElementById('user-controls').classList.remove('hidden');
+  document.getElementById('current-user').textContent = username;
+}
+
+async function init() {
+  try {
+    const me = await api('/api/admin/auth/me');
+    showWorkspace(me.username);
+    await Promise.all([loadSystems(), loadScopes()]);
+  } catch {
+    showLogin();
+  }
+}
+
+document.getElementById('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const errEl = document.getElementById('login-error');
+  errEl.classList.add('hidden');
+  try {
+    const username = document.getElementById('login-username').value;
+    const password = document.getElementById('login-password').value;
+    const res = await api('/api/admin/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password })
+    });
+    showWorkspace(res.username);
+    await Promise.all([loadSystems(), loadScopes()]);
+  } catch (err) {
+    errEl.textContent = '帳號或密碼錯誤';
+    errEl.classList.remove('hidden');
+  }
+});
+
+document.getElementById('logout-btn').addEventListener('click', async () => {
+  await api('/api/admin/auth/logout', { method: 'POST' });
+  showLogin();
+});
+
+document.querySelectorAll('.tab').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    const tab = btn.dataset.tab;
+    document.querySelectorAll('.panel').forEach((p) => p.classList.add('hidden'));
+    document.getElementById(`panel-${tab}`).classList.remove('hidden');
+    if (tab === 'audit') await loadAuditLogs();
+    if (tab === 'scopes') await loadScopes();
+  });
+});
+
+async function loadSystems() {
+  state.systems = await api('/api/admin/systems');
+  renderSystems();
+  renderScopeSystemOptions();
+}
+
+function renderScopeSystemOptions() {
+  const select = document.getElementById('scope-system');
+  if (!select) return;
+  const previous = select.value;
+  select.innerHTML = '';
+  if (state.systems.length === 0) {
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = '請先建立系統';
+    select.appendChild(opt);
+    return;
+  }
+  for (const sys of state.systems) {
+    const opt = document.createElement('option');
+    opt.value = sys.id;
+    opt.textContent = `${sys.name} (${sys.code})`;
+    select.appendChild(opt);
+  }
+  if (previous && state.systems.some((s) => s.id === previous)) {
+    select.value = previous;
+  }
+}
+
+function renderSystems() {
+  const container = document.getElementById('systems-list');
+  container.innerHTML = '';
+  for (const sys of state.systems) {
+    const div = document.createElement('div');
+    div.className = `list-item ${sys.id === state.selectedSystemId ? 'selected' : ''}`;
+    div.dataset.testid = `system-row-${sys.code}`;
+    div.innerHTML = `
+      <div class="row-between">
+        <strong>${escapeHtml(sys.name)}</strong>
+        <span class="badge ${sys.isEnabled ? 'Active' : 'Revoked'}">${sys.isEnabled ? '啟用' : '停用'}</span>
+      </div>
+      <div class="muted">${escapeHtml(sys.code)} · Keys: ${sys.keyCount}</div>
+    `;
+    div.addEventListener('click', () => selectSystem(sys.id));
+    container.appendChild(div);
+  }
+}
+
+async function selectSystem(systemId) {
+  state.selectedSystemId = systemId;
+  const sys = state.systems.find((s) => s.id === systemId);
+  document.getElementById('no-system-selected').classList.add('hidden');
+  document.getElementById('key-panel').classList.remove('hidden');
+  document.getElementById('selected-system-title').textContent = `${sys.name} (${sys.code})`;
+  renderSystems();
+  renderIssueScopesCheckboxes();
+  await loadKeys(systemId);
+}
+
+document.getElementById('system-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const code = document.getElementById('system-code').value.trim();
+  const name = document.getElementById('system-name').value.trim();
+  await api('/api/admin/systems', {
+    method: 'POST',
+    body: JSON.stringify({ code, name, description: '' })
+  });
+  e.target.reset();
+  await loadSystems();
+});
+
+async function loadScopes() {
+  state.scopes = await api('/api/admin/scopes');
+  renderScopesTable();
+  renderIssueScopesCheckboxes();
+}
+
+function renderScopesTable() {
+  const tbody = document.getElementById('scopes-table-body');
+  tbody.innerHTML = '';
+  for (const s of state.scopes) {
+    const tr = document.createElement('tr');
+    tr.dataset.testid = `scope-row-${s.name}`;
+    tr.innerHTML = `
+      <td>${escapeHtml(s.systemName)} <span class="muted">(${escapeHtml(s.systemCode)})</span></td>
+      <td><code>${escapeHtml(s.name)}</code></td>
+      <td>${escapeHtml(s.description || '')}</td>
+      <td><span class="badge ${s.isEnabled ? 'Active' : 'Revoked'}">${s.isEnabled ? '啟用' : '停用'}</span></td>
+      <td><button class="btn secondary small" type="button">${s.isEnabled ? '停用' : '啟用'}</button></td>
+    `;
+    tr.querySelector('button').addEventListener('click', async () => {
+      await api(`/api/admin/scopes/${s.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isEnabled: !s.isEnabled })
+      });
+      await loadScopes();
+    });
+    tbody.appendChild(tr);
+  }
+}
+
+function renderIssueScopesCheckboxes() {
+  const box = document.getElementById('issue-scopes-box');
+  box.innerHTML = '';
+  const available = state.scopes.filter((x) => x.isEnabled && x.systemId === state.selectedSystemId);
+  if (available.length === 0) {
+    box.innerHTML = '<span class="muted">此系統尚未建立可用的 Scope</span>';
+    return;
+  }
+  for (const s of available) {
+    const label = document.createElement('label');
+    label.className = 'checkbox-item';
+    label.innerHTML = `
+      <input type="checkbox" value="${s.id}" data-testid="scope-checkbox-${escapeHtml(s.name)}" />
+      <span>${escapeHtml(s.name)}</span>
+    `;
+    box.appendChild(label);
+  }
+}
+
+document.getElementById('scope-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const systemId = document.getElementById('scope-system').value;
+  if (!systemId) return;
+  const name = document.getElementById('scope-name').value.trim();
+  const description = document.getElementById('scope-description').value.trim();
+  await api('/api/admin/scopes', {
+    method: 'POST',
+    body: JSON.stringify({ systemId, name, description })
+  });
+  document.getElementById('scope-name').value = '';
+  document.getElementById('scope-description').value = '';
+  await loadScopes();
+});
+
+document.getElementById('key-algorithm').addEventListener('change', (e) => {
+  const asymBox = document.getElementById('asymmetric-mode-box');
+  if (e.target.value === 'HMAC-SHA256') {
+    asymBox.classList.add('hidden');
+  } else {
+    asymBox.classList.remove('hidden');
+  }
+});
+
+document.querySelectorAll('input[name="asym-source"]').forEach((radio) => {
+  radio.addEventListener('change', () => {
+    const isUpload = document.querySelector('input[name="asym-source"]:checked').value === 'upload';
+    const pemBox = document.getElementById('public-pem-input-box');
+    const pemInput = document.getElementById('key-public-pem');
+    const hint = document.getElementById('asym-mode-hint');
+
+    if (isUpload) {
+      pemBox.classList.remove('hidden');
+      pemInput.required = true;
+      hint.textContent = '呼叫端自行保留私鑰，僅將 SPKI 公鑰 PEM 貼入下方，本系統不會接觸私鑰。';
+    } else {
+      pemBox.classList.add('hidden');
+      pemInput.required = false;
+      pemInput.value = '';
+      hint.textContent = '本系統將產生公私鑰對，僅儲存公鑰於資料庫，並提供一次性私鑰給呼叫端簽章。';
+    }
+  });
+});
+
+document.getElementById('issue-key-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!state.selectedSystemId) return;
+
+  const algorithm = document.getElementById('key-algorithm').value;
+  const isUpload = algorithm !== 'HMAC-SHA256'
+    && document.querySelector('input[name="asym-source"]:checked').value === 'upload';
+  const publicKeyPem = isUpload
+    ? (document.getElementById('key-public-pem').value.trim() || null)
+    : null;
+  const scopeIds = Array.from(document.querySelectorAll('#issue-scopes-box input:checked')).map((el) => el.value);
+
+  const created = await api(`/api/admin/systems/${state.selectedSystemId}/keys`, {
+    method: 'POST',
+    body: JSON.stringify({ algorithm, scopeIds, publicKeyPem })
+  });
+
+  if (created.secret || created.privateKeyPem) {
+    showOneTimeModal(created.secret || created.privateKeyPem, Boolean(created.privateKeyPem), created.keyId);
+  }
+  await Promise.all([loadKeys(state.selectedSystemId), loadSystems()]);
+});
+
+async function loadKeys(systemId) {
+  state.keys = await api(`/api/admin/systems/${systemId}/keys`);
+  renderKeys();
+}
+
+function renderKeys() {
+  const container = document.getElementById('keys-list');
+  container.innerHTML = '';
+  for (const k of state.keys) {
+    const div = document.createElement('div');
+    div.className = 'list-item';
+    div.dataset.testid = 'key-row';
+    const scopeNames = k.scopes.map((s) => s.name).join(', ') || '(無)';
+    const hintText = k.secretHint || (k.hasPublicKey ? 'Public Key PEM 已設定' : '');
+    div.innerHTML = `
+      <div class="row-between">
+        <code>${escapeHtml(k.keyId)}</code>
+        <span class="badge ${k.status}" data-testid="key-status">${escapeHtml(k.status)}</span>
+      </div>
+      <div class="muted">演算法: ${escapeHtml(k.algorithm)} · 憑證: <span data-testid="key-hint">${escapeHtml(hintText)}</span></div>
+      <div class="muted">Scopes: ${escapeHtml(scopeNames)}</div>
+      <div class="actions-bar">
+        ${k.status !== 'Revoked' ? `
+          <button class="btn secondary small" data-testid="edit-scopes-btn" type="button">編輯 Scopes</button>
+          <button class="btn secondary small" data-testid="rotate-key-btn" type="button">重發 (Rotate)</button>
+          <button class="btn danger small" data-testid="revoke-key-btn" type="button">註銷 (Revoke)</button>
+        ` : ''}
+        <button class="btn danger small" data-testid="delete-key-btn" type="button">刪除 (Delete)</button>
+      </div>
+    `;
+
+    const editScopesBtn = div.querySelector('[data-testid="edit-scopes-btn"]');
+    if (editScopesBtn) {
+      editScopesBtn.addEventListener('click', () => openEditScopesModal(k));
+    }
+
+    const rotateBtn = div.querySelector('[data-testid="rotate-key-btn"]');
+    if (rotateBtn) {
+      rotateBtn.addEventListener('click', () => openRotateModal(k.keyId));
+    }
+
+    const revokeBtn = div.querySelector('[data-testid="revoke-key-btn"]');
+    if (revokeBtn) {
+      revokeBtn.addEventListener('click', () => openRevokeModal(k.keyId));
+    }
+
+    div.querySelector('[data-testid="delete-key-btn"]')
+      .addEventListener('click', () => openDeleteModal(k.keyId));
+
+    container.appendChild(div);
+  }
+}
+
+function openEditScopesModal(keyItem) {
+  state.pendingKeyId = keyItem.keyId;
+  document.getElementById('edit-scopes-key-id').textContent = keyItem.keyId;
+  const box = document.getElementById('edit-scopes-box');
+  box.innerHTML = '';
+
+  const currentIds = new Set((keyItem.scopes || []).map((s) => s.id));
+  const available = state.scopes.filter((x) => x.isEnabled && x.systemId === state.selectedSystemId);
+  if (available.length === 0) {
+    box.innerHTML = '<span class="muted">此系統尚未建立可用的 Scope</span>';
+  } else {
+    for (const s of available) {
+      const label = document.createElement('label');
+      label.className = 'checkbox-item';
+      const checkedAttr = currentIds.has(s.id) ? 'checked' : '';
+      label.innerHTML = `
+        <input type="checkbox" value="${s.id}" ${checkedAttr} data-testid="edit-scope-checkbox-${escapeHtml(s.name)}" />
+        <span>${escapeHtml(s.name)}</span>
+      `;
+      box.appendChild(label);
+    }
+  }
+
+  document.getElementById('edit-scopes-modal').classList.remove('hidden');
+}
+
+document.getElementById('edit-scopes-cancel-btn').addEventListener('click', () => {
+  document.getElementById('edit-scopes-modal').classList.add('hidden');
+  state.pendingKeyId = null;
+});
+
+document.getElementById('edit-scopes-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!state.pendingKeyId) return;
+  const keyId = state.pendingKeyId;
+  const scopeIds = Array.from(document.querySelectorAll('#edit-scopes-box input:checked')).map((el) => el.value);
+  document.getElementById('edit-scopes-modal').classList.add('hidden');
+  state.pendingKeyId = null;
+
+  await api(`/api/admin/keys/${keyId}/scopes`, {
+    method: 'PUT',
+    body: JSON.stringify({ scopeIds })
+  });
+  await loadKeys(state.selectedSystemId);
+});
+
+function openRotateModal(keyId) {
+  state.pendingKeyId = keyId;
+  document.getElementById('rotate-grace-seconds').value = '86400';
+  document.getElementById('rotate-modal').classList.remove('hidden');
+}
+
+document.getElementById('rotate-cancel-btn').addEventListener('click', () => {
+  document.getElementById('rotate-modal').classList.add('hidden');
+  state.pendingKeyId = null;
+});
+
+document.getElementById('rotate-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!state.pendingKeyId) return;
+  const keyId = state.pendingKeyId;
+  const grace = parseInt(document.getElementById('rotate-grace-seconds').value, 10) || 0;
+  document.getElementById('rotate-modal').classList.add('hidden');
+  state.pendingKeyId = null;
+
+  const rotated = await api(`/api/admin/keys/${keyId}/rotate`, {
+    method: 'POST',
+    body: JSON.stringify({ gracePeriodSeconds: grace })
+  });
+  if (rotated.secret || rotated.privateKeyPem) {
+    showOneTimeModal(rotated.secret || rotated.privateKeyPem, Boolean(rotated.privateKeyPem), rotated.keyId);
+  }
+  await Promise.all([loadKeys(state.selectedSystemId), loadSystems()]);
+});
+
+function openRevokeModal(keyId) {
+  state.pendingKeyId = keyId;
+  document.getElementById('revoke-reason').value = 'Revoked by admin';
+  document.getElementById('revoke-modal').classList.remove('hidden');
+}
+
+document.getElementById('revoke-cancel-btn').addEventListener('click', () => {
+  document.getElementById('revoke-modal').classList.add('hidden');
+  state.pendingKeyId = null;
+});
+
+document.getElementById('revoke-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!state.pendingKeyId) return;
+  const keyId = state.pendingKeyId;
+  const reason = document.getElementById('revoke-reason').value.trim() || 'Revoked by admin';
+  document.getElementById('revoke-modal').classList.add('hidden');
+  state.pendingKeyId = null;
+
+  await api(`/api/admin/keys/${keyId}/revoke`, {
+    method: 'POST',
+    body: JSON.stringify({ reason })
+  });
+  await loadKeys(state.selectedSystemId);
+});
+
+function openDeleteModal(keyId) {
+  state.pendingKeyId = keyId;
+  document.getElementById('delete-key-id').textContent = keyId;
+  document.getElementById('delete-modal').classList.remove('hidden');
+}
+
+document.getElementById('delete-cancel-btn').addEventListener('click', () => {
+  document.getElementById('delete-modal').classList.add('hidden');
+  state.pendingKeyId = null;
+});
+
+document.getElementById('delete-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!state.pendingKeyId) return;
+  const keyId = state.pendingKeyId;
+  document.getElementById('delete-modal').classList.add('hidden');
+  state.pendingKeyId = null;
+
+  await api(`/api/admin/keys/${keyId}`, { method: 'DELETE' });
+  await Promise.all([loadKeys(state.selectedSystemId), loadSystems()]);
+});
+
+function showOneTimeModal(value, isPem, keyId) {
+  const modal = document.getElementById('one-time-modal');
+  const titleEl = document.getElementById('one-time-title');
+  const descEl = document.getElementById('one-time-desc');
+  const labelEl = document.getElementById('one-time-value-label');
+  const keyIdEl = document.getElementById('one-time-key-id');
+  const valEl = document.getElementById('one-time-value');
+  const dlBtn = document.getElementById('download-pem-btn');
+
+  keyIdEl.textContent = keyId;
+  valEl.textContent = value;
+
+  if (isPem) {
+    titleEl.textContent = '一次性憑證：呼叫端簽章用私鑰（請立即保存）';
+    descEl.textContent = '此私鑰僅顯示這一次，請將 KeyId 與私鑰交給呼叫端用於簽章；Server 端僅保留對應公鑰用於驗章。';
+    labelEl.textContent = 'Private Key PEM（呼叫端簽章用）';
+    dlBtn.classList.remove('hidden');
+    dlBtn.onclick = () => {
+      const blob = new Blob([value], { type: 'application/x-pem-file' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${keyId}-private.pem`;
+      a.click();
+    };
+  } else {
+    titleEl.textContent = '一次性憑證：HMAC Secret（請立即保存）';
+    descEl.textContent = '此明文 Secret 僅顯示這一次，請將 KeyId 與 Secret 交給呼叫端用於計算 HMAC-SHA256 簽章。';
+    labelEl.textContent = 'HMAC Secret';
+    dlBtn.classList.add('hidden');
+  }
+
+  modal.classList.remove('hidden');
+}
+
+document.getElementById('copy-key-id-btn').addEventListener('click', async () => {
+  const text = document.getElementById('one-time-key-id').textContent;
+  await navigator.clipboard.writeText(text);
+});
+
+document.getElementById('copy-cred-btn').addEventListener('click', async () => {
+  const text = document.getElementById('one-time-value').textContent;
+  await navigator.clipboard.writeText(text);
+});
+
+document.getElementById('close-modal-btn').addEventListener('click', () => {
+  document.getElementById('one-time-modal').classList.add('hidden');
+});
+
+document.getElementById('refresh-audit-btn').addEventListener('click', loadAuditLogs);
+
+async function loadAuditLogs() {
+  const logs = await api('/api/admin/audit-logs');
+  const tbody = document.getElementById('audit-table-body');
+  tbody.innerHTML = '';
+  for (const log of logs) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${new Date(log.createdAt).toLocaleString()}</td>
+      <td><code>${escapeHtml(log.action)}</code></td>
+      <td>${escapeHtml(log.targetType)}: ${escapeHtml(log.targetId)}</td>
+      <td>${escapeHtml(log.actor)}</td>
+      <td><code>${escapeHtml(log.detailJson)}</code></td>
+    `;
+    tbody.appendChild(tr);
+  }
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+init();
