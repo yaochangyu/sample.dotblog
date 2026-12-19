@@ -59,6 +59,8 @@ public sealed class AdminUiSteps(ScenarioState state)
     {
         await Page.GetByTestId("tab-systems").ClickAsync();
         await Page.GetByTestId($"system-row-{systemCode}").ClickAsync();
+        await Page.GetByTestId("open-issue-key-modal-btn").ClickAsync();
+        await Assertions.Expect(Page.GetByTestId("issue-key-modal")).ToBeVisibleAsync();
         await Page.GetByTestId("key-algorithm").SelectOptionAsync(algorithm);
         await Page.GetByTestId($"scope-checkbox-{scopeName}").CheckAsync();
         await Page.GetByTestId("key-issue-btn").ClickAsync();

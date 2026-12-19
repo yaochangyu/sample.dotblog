@@ -68,46 +68,10 @@
                 </div>
               </div>
 
-              <form id="issue-key-form" class="subcard">
-                <h4>頒發新 Key</h4>
-                <div class="row">
-                  <div class="field">
-                    <label for="key-algorithm">簽章演算法</label>
-                    <select id="key-algorithm" data-testid="key-algorithm">
-                      <option value="HMAC-SHA256">HMAC-SHA256（對稱式）</option>
-                      <option value="ECDSA-P256">ECDSA-P256（非對稱）</option>
-                      <option value="ED25519">ED25519（非對稱）</option>
-                    </select>
-                  </div>
-                  <div id="asymmetric-mode-box" class="field hidden">
-                    <label>非對稱金鑰來源</label>
-                    <div class="checkbox-group" style="margin-bottom: 8px;">
-                      <label class="checkbox-item">
-                        <input type="radio" name="asym-source" value="generate" data-testid="asym-mode-generate" checked />
-                        <span>由本系統代產金鑰對（提供一次性私鑰下載）</span>
-                      </label>
-                      <label class="checkbox-item">
-                        <input type="radio" name="asym-source" value="upload" data-testid="asym-mode-upload" />
-                        <span>自行貼上呼叫端公鑰 PEM（私鑰不經手本系統）</span>
-                      </label>
-                    </div>
-                    <p id="asym-mode-hint" class="muted" style="margin: 0 0 8px;">
-                      本系統將產生公私鑰對，僅儲存公鑰於資料庫，並提供一次性私鑰給呼叫端簽章。
-                    </p>
-                    <div id="public-pem-input-box" class="hidden">
-                      <label for="key-public-pem">呼叫端公鑰 PEM（SPKI 格式）</label>
-                      <textarea id="key-public-pem" rows="4" placeholder="-----BEGIN PUBLIC KEY-----&#10;...&#10;-----END PUBLIC KEY-----"></textarea>
-                    </div>
-                  </div>
-                </div>
-                <div class="field">
-                  <label>授權 Scopes</label>
-                  <div id="issue-scopes-box" class="checkbox-group"></div>
-                </div>
-                <button class="btn primary" data-testid="key-issue-btn" type="submit">頒發 Key</button>
-              </form>
-
-              <h4>已頒發 Keys</h4>
+              <div class="row-between" style="margin-bottom: 10px;">
+                <h4 style="margin: 0;">已頒發 Keys</h4>
+                <button id="open-issue-key-modal-btn" data-testid="open-issue-key-modal-btn" class="btn primary small" type="button">頒發 Key</button>
+              </div>
               <div id="keys-list" class="list"></div>
             </div>
           </div>
@@ -189,22 +153,7 @@
     </div>
   </div>
 
-  <!-- 重發 Key Modal -->
-  <div id="rotate-modal" class="modal hidden" data-testid="rotate-modal">
-    <div class="modal-content">
-      <h3>重發 Key（Rotate）</h3>
-      <form id="rotate-form">
-        <div class="field">
-          <label for="rotate-grace-seconds">舊 Key 寬限期（秒，0 代表立即失效）</label>
-          <input id="rotate-grace-seconds" data-testid="rotate-grace-seconds" type="number" min="0" value="86400" required />
-        </div>
-        <div class="modal-actions">
-          <button id="rotate-cancel-btn" class="btn secondary" type="button">取消</button>
-          <button class="btn primary" data-testid="rotate-confirm-btn" type="submit">確認重發</button>
-        </div>
-      </form>
-    </div>
-  </div>
+
 
   <!-- 註銷 Key Modal -->
   <div id="revoke-modal" class="modal hidden" data-testid="revoke-modal">
@@ -259,6 +208,10 @@
     <div class="modal-content">
       <h3>編輯系統</h3>
       <form id="edit-system-form">
+        <div class="field">
+          <label for="edit-system-code">系統代碼</label>
+          <input id="edit-system-code" data-testid="edit-system-code" type="text" required />
+        </div>
         <div class="field">
           <label for="edit-system-name">系統名稱</label>
           <input id="edit-system-name" data-testid="edit-system-name" type="text" required />
@@ -317,6 +270,55 @@
         <div class="modal-actions">
           <button id="delete-scope-cancel-btn" class="btn secondary" type="button">取消</button>
           <button class="btn danger" data-testid="delete-scope-confirm-btn" type="submit">確認刪除</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 頒發 / 重發 Key 共用 Modal -->
+  <div id="issue-key-modal" class="modal hidden" data-testid="issue-key-modal">
+    <div class="modal-content">
+      <h3 id="issue-key-modal-title">頒發新 Key</h3>
+      <form id="issue-key-form">
+        <div class="field">
+          <label for="key-algorithm">簽章演算法</label>
+          <select id="key-algorithm" data-testid="key-algorithm">
+            <option value="HMAC-SHA256">HMAC-SHA256（對稱式）</option>
+            <option value="ECDSA-P256">ECDSA-P256（非對稱）</option>
+            <option value="ED25519">ED25519（非對稱）</option>
+          </select>
+        </div>
+        <div id="rotate-grace-box" class="field hidden">
+          <label for="rotate-grace-seconds">舊 Key 寬限期（秒，0 代表立即失效）</label>
+          <input id="rotate-grace-seconds" data-testid="rotate-grace-seconds" type="number" min="0" value="86400" />
+        </div>
+        <div id="asymmetric-mode-box" class="field hidden">
+          <label>非對稱金鑰來源</label>
+          <div class="checkbox-group" style="margin-bottom: 8px;">
+            <label class="checkbox-item">
+              <input type="radio" name="asym-source" value="generate" data-testid="asym-mode-generate" checked />
+              <span>由本系統代產金鑰對（提供一次性私鑰下載）</span>
+            </label>
+            <label class="checkbox-item">
+              <input type="radio" name="asym-source" value="upload" data-testid="asym-mode-upload" />
+              <span>自行貼上呼叫端公鑰 PEM（私鑰不經手本系統）</span>
+            </label>
+          </div>
+          <p id="asym-mode-hint" class="muted" style="margin: 0 0 8px;">
+            本系統將產生公私鑰對，僅儲存公鑰於資料庫，並提供一次性私鑰給呼叫端簽章。
+          </p>
+          <div id="public-pem-input-box" class="hidden">
+            <label for="key-public-pem">呼叫端公鑰 PEM（SPKI 格式）</label>
+            <textarea id="key-public-pem" rows="4" placeholder="-----BEGIN PUBLIC KEY-----&#10;...&#10;-----END PUBLIC KEY-----"></textarea>
+          </div>
+        </div>
+        <div class="field">
+          <label>授權 Scopes</label>
+          <div id="issue-scopes-box" class="checkbox-group"></div>
+        </div>
+        <div class="modal-actions">
+          <button id="issue-key-cancel-btn" class="btn secondary" type="button">取消</button>
+          <button id="issue-key-submit-btn" class="btn primary" data-testid="key-issue-btn" type="submit">頒發 Key</button>
         </div>
       </form>
     </div>

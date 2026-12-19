@@ -4,7 +4,9 @@ const state = {
   selectedSystemId: null,
   keys: [],
   pendingKeyId: null,
-  pendingScopeId: null
+  pendingScopeId: null,
+  pendingSystemId: null,
+  rotateKeyId: null
 };
 
 async function api(url, options = {}) {
@@ -123,10 +125,17 @@ function renderSystems() {
     div.innerHTML = `
       <div class="row-between">
         <strong>${escapeHtml(sys.name)}</strong>
-        <span class="badge ${sys.isEnabled ? 'Active' : 'Revoked'}">${sys.isEnabled ? '啟用' : '停用'}</span>
+        <div class="actions-bar" style="margin-top: 0;">
+          <span class="badge ${sys.isEnabled ? 'Active' : 'Revoked'}">${sys.isEnabled ? '啟用' : '停用'}</span>
+          <button class="btn secondary small" data-testid="system-edit-btn" type="button">編輯</button>
+        </div>
       </div>
-      <div class="muted">${escapeHtml(sys.code)} · Keys: ${sys.keyCount}</div>
+      <div class="muted">代碼: ${escapeHtml(sys.code)} · Keys: ${sys.keyCount}</div>
     `;
+    div.querySelector('[data-testid="system-edit-btn"]').addEventListener('click', (e) => {
+      e.stopPropagation();
+      openEditSystemModal(sys);
+    });
     div.addEventListener('click', () => selectSystem(sys.id));
     container.appendChild(div);
   }
@@ -143,32 +152,42 @@ async function selectSystem(systemId) {
   await loadKeys(systemId);
 }
 
-document.getElementById('edit-system-btn').addEventListener('click', () => {
-  const sys = state.systems.find((s) => s.id === state.selectedSystemId);
+function openEditSystemModal(sys) {
   if (!sys) return;
+  state.pendingSystemId = sys.id;
+  document.getElementById('edit-system-code').value = sys.code || '';
   document.getElementById('edit-system-name').value = sys.name || '';
   document.getElementById('edit-system-description').value = sys.description || '';
   document.getElementById('edit-system-enabled').checked = Boolean(sys.isEnabled);
   document.getElementById('edit-system-modal').classList.remove('hidden');
+}
+
+document.getElementById('edit-system-btn').addEventListener('click', () => {
+  const sys = state.systems.find((s) => s.id === state.selectedSystemId);
+  openEditSystemModal(sys);
 });
 
 document.getElementById('edit-system-cancel-btn').addEventListener('click', () => {
   document.getElementById('edit-system-modal').classList.add('hidden');
+  state.pendingSystemId = null;
 });
 
 document.getElementById('edit-system-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  if (!state.selectedSystemId) return;
+  if (!state.pendingSystemId) return;
+  const targetId = state.pendingSystemId;
+  const code = document.getElementById('edit-system-code').value.trim();
   const name = document.getElementById('edit-system-name').value.trim();
   const description = document.getElementById('edit-system-description').value.trim();
   const isEnabled = document.getElementById('edit-system-enabled').checked;
 
-  await api(`/api/admin/systems/${state.selectedSystemId}`, {
+  await api(`/api/admin/systems/${targetId}`, {
     method: 'PATCH',
-    body: JSON.stringify({ name, description, isEnabled })
+    body: JSON.stringify({ code, name, description, isEnabled })
   });
 
   document.getElementById('edit-system-modal').classList.add('hidden');
+  state.pendingSystemId = null;
   await Promise.all([loadSystems(), loadScopes()]);
   const updated = state.systems.find((s) => s.id === state.selectedSystemId);
   if (updated) {
@@ -278,7 +297,7 @@ document.getElementById('delete-scope-form').addEventListener('submit', async (e
   await Promise.all([loadScopes(), state.selectedSystemId ? loadKeys(state.selectedSystemId) : Promise.resolve()]);
 });
 
-function renderIssueScopesCheckboxes() {
+function renderIssueScopesCheckboxes(selectedIds = new Set()) {
   const box = document.getElementById('issue-scopes-box');
   box.innerHTML = '';
   const available = state.scopes.filter((x) => x.isEnabled && x.systemId === state.selectedSystemId);
@@ -289,8 +308,9 @@ function renderIssueScopesCheckboxes() {
   for (const s of available) {
     const label = document.createElement('label');
     label.className = 'checkbox-item';
+    const checkedAttr = selectedIds.has(s.id) ? 'checked' : '';
     label.innerHTML = `
-      <input type="checkbox" value="${s.id}" data-testid="scope-checkbox-${escapeHtml(s.name)}" />
+      <input type="checkbox" value="${s.id}" ${checkedAttr} data-testid="scope-checkbox-${escapeHtml(s.name)}" />
       <span>${escapeHtml(s.name)}</span>
     `;
     box.appendChild(label);
@@ -312,13 +332,17 @@ document.getElementById('scope-form').addEventListener('submit', async (e) => {
   await loadScopes();
 });
 
-document.getElementById('key-algorithm').addEventListener('change', (e) => {
+function updateAlgorithmUi(algorithm) {
   const asymBox = document.getElementById('asymmetric-mode-box');
-  if (e.target.value === 'HMAC-SHA256') {
+  if (algorithm === 'HMAC-SHA256') {
     asymBox.classList.add('hidden');
   } else {
     asymBox.classList.remove('hidden');
   }
+}
+
+document.getElementById('key-algorithm').addEventListener('change', (e) => {
+  updateAlgorithmUi(e.target.value);
 });
 
 document.querySelectorAll('input[name="asym-source"]').forEach((radio) => {
@@ -341,6 +365,51 @@ document.querySelectorAll('input[name="asym-source"]').forEach((radio) => {
   });
 });
 
+function openKeyModal(rotateTarget = null) {
+  if (!state.selectedSystemId) return;
+  const isRotate = Boolean(rotateTarget);
+  state.rotateKeyId = isRotate ? rotateTarget.keyId : null;
+
+  document.getElementById('issue-key-modal-title').textContent = isRotate
+    ? `重發 Key（Rotate）：${rotateTarget.keyId}`
+    : '頒發新 Key';
+  document.getElementById('issue-key-submit-btn').textContent = isRotate ? '確認重發' : '頒發 Key';
+
+  const algSelect = document.getElementById('key-algorithm');
+  algSelect.value = isRotate ? rotateTarget.algorithm : 'HMAC-SHA256';
+  algSelect.disabled = isRotate;
+  updateAlgorithmUi(algSelect.value);
+
+  const graceBox = document.getElementById('rotate-grace-box');
+  const graceInput = document.getElementById('rotate-grace-seconds');
+  if (isRotate) {
+    graceBox.classList.remove('hidden');
+    graceInput.value = '86400';
+    graceInput.required = true;
+  } else {
+    graceBox.classList.add('hidden');
+    graceInput.required = false;
+  }
+
+  document.querySelector('input[name="asym-source"][value="generate"]').checked = true;
+  document.getElementById('public-pem-input-box').classList.add('hidden');
+  document.getElementById('key-public-pem').required = false;
+  document.getElementById('key-public-pem').value = '';
+
+  const preselectedIds = isRotate
+    ? new Set((rotateTarget.scopes || []).map((s) => s.id))
+    : new Set();
+  renderIssueScopesCheckboxes(preselectedIds);
+  document.getElementById('issue-key-modal').classList.remove('hidden');
+}
+
+document.getElementById('open-issue-key-modal-btn').addEventListener('click', () => openKeyModal(null));
+
+document.getElementById('issue-key-cancel-btn').addEventListener('click', () => {
+  document.getElementById('issue-key-modal').classList.add('hidden');
+  state.rotateKeyId = null;
+});
+
 document.getElementById('issue-key-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!state.selectedSystemId) return;
@@ -353,13 +422,25 @@ document.getElementById('issue-key-form').addEventListener('submit', async (e) =
     : null;
   const scopeIds = Array.from(document.querySelectorAll('#issue-scopes-box input:checked')).map((el) => el.value);
 
-  const created = await api(`/api/admin/systems/${state.selectedSystemId}/keys`, {
-    method: 'POST',
-    body: JSON.stringify({ algorithm, scopeIds, publicKeyPem })
-  });
+  let result;
+  if (state.rotateKeyId) {
+    const gracePeriodSeconds = parseInt(document.getElementById('rotate-grace-seconds').value, 10) || 0;
+    result = await api(`/api/admin/keys/${state.rotateKeyId}/rotate`, {
+      method: 'POST',
+      body: JSON.stringify({ gracePeriodSeconds, publicKeyPem, scopeIds })
+    });
+    state.rotateKeyId = null;
+  } else {
+    result = await api(`/api/admin/systems/${state.selectedSystemId}/keys`, {
+      method: 'POST',
+      body: JSON.stringify({ algorithm, scopeIds, publicKeyPem })
+    });
+  }
 
-  if (created.secret || created.privateKeyPem) {
-    showOneTimeModal(created.secret || created.privateKeyPem, Boolean(created.privateKeyPem), created.keyId);
+  document.getElementById('issue-key-modal').classList.add('hidden');
+
+  if (result.secret || result.privateKeyPem) {
+    showOneTimeModal(result.secret || result.privateKeyPem, Boolean(result.privateKeyPem), result.keyId);
   }
   await Promise.all([loadKeys(state.selectedSystemId), loadSystems()]);
 });
@@ -372,22 +453,28 @@ async function loadKeys(systemId) {
 function renderKeys() {
   const container = document.getElementById('keys-list');
   container.innerHTML = '';
+  const systemScopes = state.scopes.filter((x) => x.isEnabled && x.systemId === state.selectedSystemId);
+
   for (const k of state.keys) {
     const div = document.createElement('div');
     div.className = 'list-item';
     div.dataset.testid = 'key-row';
-    const scopeNames = k.scopes.map((s) => s.name).join(', ') || '(無)';
+    const currentIds = new Set((k.scopes || []).map((s) => s.id));
     const hintText = k.secretHint || (k.hasPublicKey ? 'Public Key PEM 已設定' : '');
+    const isRevoked = k.status === 'Revoked';
+
     div.innerHTML = `
       <div class="row-between">
         <code>${escapeHtml(k.keyId)}</code>
         <span class="badge ${k.status}" data-testid="key-status">${escapeHtml(k.status)}</span>
       </div>
       <div class="muted">演算法: ${escapeHtml(k.algorithm)} · 憑證: <span data-testid="key-hint">${escapeHtml(hintText)}</span></div>
-      <div class="muted">Scopes: ${escapeHtml(scopeNames)}</div>
+      <div class="field" style="margin-top: 8px; margin-bottom: 4px;">
+        <span class="muted">Scopes：</span>
+        <div class="checkbox-group" data-testid="key-scopes-inline" style="margin-top: 4px;"></div>
+      </div>
       <div class="actions-bar">
-        ${k.status !== 'Revoked' ? `
-          <button class="btn secondary small" data-testid="edit-scopes-btn" type="button">編輯 Scopes</button>
+        ${!isRevoked ? `
           <button class="btn secondary small" data-testid="rotate-key-btn" type="button">重發 (Rotate)</button>
           <button class="btn danger small" data-testid="revoke-key-btn" type="button">註銷 (Revoke)</button>
         ` : ''}
@@ -395,14 +482,36 @@ function renderKeys() {
       </div>
     `;
 
-    const editScopesBtn = div.querySelector('[data-testid="edit-scopes-btn"]');
-    if (editScopesBtn) {
-      editScopesBtn.addEventListener('click', () => openEditScopesModal(k));
+    const scopesBox = div.querySelector('[data-testid="key-scopes-inline"]');
+    if (systemScopes.length === 0) {
+      scopesBox.innerHTML = '<span class="muted">（此系統尚未建立可用的 Scope）</span>';
+    } else {
+      for (const s of systemScopes) {
+        const label = document.createElement('label');
+        label.className = 'checkbox-item';
+        const checkedAttr = currentIds.has(s.id) ? 'checked' : '';
+        const disabledAttr = isRevoked ? 'disabled' : '';
+        label.innerHTML = `
+          <input type="checkbox" value="${s.id}" ${checkedAttr} ${disabledAttr} />
+          <span>${escapeHtml(s.name)}</span>
+        `;
+        if (!isRevoked) {
+          label.querySelector('input').addEventListener('change', async () => {
+            const scopeIds = Array.from(scopesBox.querySelectorAll('input:checked')).map((el) => el.value);
+            await api(`/api/admin/keys/${k.keyId}/scopes`, {
+              method: 'PUT',
+              body: JSON.stringify({ scopeIds })
+            });
+            await loadKeys(state.selectedSystemId);
+          });
+        }
+        scopesBox.appendChild(label);
+      }
     }
 
     const rotateBtn = div.querySelector('[data-testid="rotate-key-btn"]');
     if (rotateBtn) {
-      rotateBtn.addEventListener('click', () => openRotateModal(k.keyId));
+      rotateBtn.addEventListener('click', () => openKeyModal(k));
     }
 
     const revokeBtn = div.querySelector('[data-testid="revoke-key-btn"]');
@@ -463,34 +572,7 @@ document.getElementById('edit-scopes-form').addEventListener('submit', async (e)
   await loadKeys(state.selectedSystemId);
 });
 
-function openRotateModal(keyId) {
-  state.pendingKeyId = keyId;
-  document.getElementById('rotate-grace-seconds').value = '86400';
-  document.getElementById('rotate-modal').classList.remove('hidden');
-}
 
-document.getElementById('rotate-cancel-btn').addEventListener('click', () => {
-  document.getElementById('rotate-modal').classList.add('hidden');
-  state.pendingKeyId = null;
-});
-
-document.getElementById('rotate-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  if (!state.pendingKeyId) return;
-  const keyId = state.pendingKeyId;
-  const grace = parseInt(document.getElementById('rotate-grace-seconds').value, 10) || 0;
-  document.getElementById('rotate-modal').classList.add('hidden');
-  state.pendingKeyId = null;
-
-  const rotated = await api(`/api/admin/keys/${keyId}/rotate`, {
-    method: 'POST',
-    body: JSON.stringify({ gracePeriodSeconds: grace })
-  });
-  if (rotated.secret || rotated.privateKeyPem) {
-    showOneTimeModal(rotated.secret || rotated.privateKeyPem, Boolean(rotated.privateKeyPem), rotated.keyId);
-  }
-  await Promise.all([loadKeys(state.selectedSystemId), loadSystems()]);
-});
 
 function openRevokeModal(keyId) {
   state.pendingKeyId = keyId;

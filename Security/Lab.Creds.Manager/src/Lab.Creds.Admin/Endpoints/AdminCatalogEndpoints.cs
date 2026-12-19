@@ -17,7 +17,7 @@ public static class AdminCatalogEndpoints
 {
     public sealed record LoginRequest(string Username, string Password);
     public sealed record CreateSystemRequest(string Code, string Name, string? Description);
-    public sealed record UpdateSystemRequest(string? Name, string? Description, bool? IsEnabled);
+    public sealed record UpdateSystemRequest(string? Code, string? Name, string? Description, bool? IsEnabled);
     public sealed record CreateScopeRequest(Guid SystemId, string Name, string? Description);
     public sealed record UpdateScopeRequest(string? Name, string? Description, bool? IsEnabled);
 
@@ -153,6 +153,26 @@ public static class AdminCatalogEndpoints
                 return Results.NotFound();
             }
 
+            if (req.Code is not null)
+            {
+                var trimmedCode = req.Code.Trim();
+                if (string.IsNullOrWhiteSpace(trimmedCode))
+                {
+                    return Results.BadRequest(new { error = "系統代碼不可為空。" });
+                }
+
+                if (!string.Equals(trimmedCode, system.Code, StringComparison.Ordinal))
+                {
+                    var codeExists = await db.Systems.AnyAsync(
+                        s => s.Code == trimmedCode && s.Id != systemId, ct);
+                    if (codeExists)
+                    {
+                        return Results.Conflict(new { error = $"系統代碼 '{trimmedCode}' 已存在。" });
+                    }
+                    system.Code = trimmedCode;
+                }
+            }
+
             if (req.Name is not null) system.Name = req.Name.Trim();
             if (req.Description is not null) system.Description = req.Description.Trim();
             var enabledChanged = req.IsEnabled.HasValue && req.IsEnabled.Value != system.IsEnabled;
@@ -160,7 +180,7 @@ public static class AdminCatalogEndpoints
             system.UpdatedAt = timeProvider.GetUtcNow();
 
             AuditLogger.Add(db, timeProvider, "SystemUpdated", "System", system.Id.ToString(),
-                user.Identity?.Name ?? "admin", new { system.IsEnabled, system.Name });
+                user.Identity?.Name ?? "admin", new { system.Code, system.IsEnabled, system.Name });
 
             await db.SaveChangesAsync(ct);
 
