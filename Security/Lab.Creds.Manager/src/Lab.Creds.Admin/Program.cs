@@ -9,9 +9,18 @@ builder.Services.AddCredsCore(builder.Configuration);
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
+        var forceHttpsCookie = builder.Configuration.GetValue<bool?>("AdminAuth:RequireHttpsCookie")
+            ?? !(builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"));
+
         options.Cookie.Name = "LabCredsAdmin";
         options.Cookie.HttpOnly = true;
+        options.Cookie.IsEssential = true;
         options.Cookie.SameSite = SameSiteMode.Lax;
+        options.Cookie.SecurePolicy = forceHttpsCookie
+            ? CookieSecurePolicy.Always
+            : CookieSecurePolicy.SameAsRequest;
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.SlidingExpiration = true;
         options.Events.OnRedirectToLogin = ctx =>
         {
             if (ctx.Request.Path.StartsWithSegments("/api"))
