@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 1000 660" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="signature-verification-flow-title signature-verification-flow-desc" id="signature-verification-flow-root">
+        <title id="signature-verification-flow-title">API 請求簽章與驗章流程</title>
+        <desc id="signature-verification-flow-desc">Sequence diagram showing request signing by Client App, key lookup via Redis and PostgreSQL, replay protection, signature verification, and branching response.</desc>
+        <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #signature-verification-flow-root { --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-accent:  #bf4520;
+      --font-sans:     'Geist', 'Noto Sans TC', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif TC', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace; }
+      #signature-verification-flow-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #signature-verification-flow-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#signature-verification-flow-root .diagram-container { overflow-x: visible; }
+}</style>
+          <pattern id="signature-verification-flow-dots" width="22" height="22" patternUnits="userSpaceOnUse">
+            <circle cx="1" cy="1" r="0.9" fill="#2d3142" fill-opacity="0.10"/>
+          </pattern>
+          <marker id="signature-verification-flow-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/>
+          </marker>
+          <marker id="signature-verification-flow-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#bf4520"/>
+          </marker>
+          <marker id="signature-verification-flow-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/>
+          </marker>
+        </defs>
+
+        <!-- Background -->
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+        <rect width="100%" height="100%" fill="url(#signature-verification-flow-dots)" opacity="0.55"/>
+
+        <!-- Lifelines: cx = 136, 384, 632, 864 -->
+        <line x1="136" y1="116" x2="136" y2="572" stroke="#2d3142" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.20"/>
+        <line x1="384" y1="116" x2="384" y2="572" stroke="#2d3142" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.20"/>
+        <line x1="632" y1="116" x2="632" y2="572" stroke="#2d3142" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.20"/>
+        <line x1="864" y1="116" x2="864" y2="572" stroke="#2d3142" stroke-width="1" stroke-dasharray="3,3" stroke-opacity="0.20"/>
+
+        <!-- Activation bars -->
+        <rect x="132" y="140" width="8" height="404" fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
+        <rect x="380" y="196" width="8" height="340" fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
+        <rect x="628" y="228" width="8" height="48" fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
+        <rect x="860" y="280" width="8" height="48" fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
+        <rect x="628" y="336" width="8" height="36" fill="#2d3142" stroke="#4f5d75" stroke-width="0.8" fill-opacity="0.06"/>
+
+        <!-- Combined Fragment: ALT (Client App <-> WebApi) -->
+        <rect x="116" y="424" width="288" height="132" rx="4" fill="#2d3142" stroke="#2d3142" stroke-width="1" fill-opacity="0.02" stroke-opacity="0.22"/>
+        <rect x="116" y="424" width="40" height="16" rx="2" fill="#f5f5f5" stroke="#2d3142" stroke-width="1" stroke-opacity="0.22"/>
+        <text x="136" y="435" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.12em">ALT</text>
+        <text x="164" y="436" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.04em">[SIG &amp; SCOPE VALID]</text>
+        <line x1="124" y1="492" x2="396" y2="492" stroke="#2d3142" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.20"/>
+        <text x="164" y="508" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.04em">[ELSE: INVALID / REPLAY]</text>
+
+        <!-- Message arrows (before labels & actors) -->
+        <!-- M1: Client self-message (Sign Canonical) -->
+        <path d="M 140 148 L 176 148 L 176 176 L 140 176" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#signature-verification-flow-arrow)"/>
+        <!-- M2: Client -> WebApi -->
+        <line x1="140" y1="204" x2="380" y2="204" stroke="#2e5aa8" stroke-width="1.4" marker-end="url(#signature-verification-flow-arrow-link)"/>
+        <!-- M3: WebApi -> Redis (Get Key) -->
+        <line x1="388" y1="236" x2="628" y2="236" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#signature-verification-flow-arrow)"/>
+        <!-- M4: Redis -> WebApi (Key or Miss) -->
+        <line x1="628" y1="268" x2="388" y2="268" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#signature-verification-flow-arrow)"/>
+        <!-- M5: WebApi -> PostgreSQL (Fallback on Miss) -->
+        <line x1="388" y1="304" x2="860" y2="304" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#signature-verification-flow-arrow)"/>
+        <!-- M6: WebApi -> Redis (Nonce SET NX) -->
+        <line x1="388" y1="348" x2="628" y2="348" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#signature-verification-flow-arrow)"/>
+        <!-- M7: WebApi self-message (Verify Sig & Scope) -->
+        <path d="M 388 376 L 424 376 L 424 404 L 388 404" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#signature-verification-flow-arrow)"/>
+        <!-- M8 (ALT 1): WebApi -> Client (200 OK · Focal Accent) -->
+        <line x1="380" y1="468" x2="140" y2="468" stroke="#bf4520" stroke-width="1.5" marker-end="url(#signature-verification-flow-arrow-accent)"/>
+        <!-- M9 (ALT 2): WebApi -> Client (401 / 403) -->
+        <line x1="380" y1="532" x2="140" y2="532" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#signature-verification-flow-arrow)"/>
+
+        <!-- Arrow labels (opaque paper mask, 6-10px gap above line) -->
+        <rect x="184" y="154" width="92" height="14" rx="2" fill="#f5f5f5"/>
+        <text x="230" y="164" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SIGN CANONICAL</text>
+
+        <rect x="200" y="184" width="120" height="14" rx="2" fill="#f5f5f5"/>
+        <text x="260" y="194" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">HTTPS + X-SIGNATURE</text>
+
+        <rect x="460" y="216" width="96" height="14" rx="2" fill="#f5f5f5"/>
+        <text x="508" y="226" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">GET APIKEY:{ID}</text>
+
+        <rect x="464" y="248" width="88" height="14" rx="2" fill="#f5f5f5"/>
+        <text x="508" y="258" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">KEY / CACHE MISS</text>
+
+        <rect x="688" y="284" width="112" height="14" rx="2" fill="#f5f5f5"/>
+        <text x="744" y="294" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">FALLBACK QUERY</text>
+
+        <rect x="460" y="328" width="96" height="14" rx="2" fill="#f5f5f5"/>
+        <text x="508" y="338" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">SET NONCE NX 300</text>
+
+        <rect x="432" y="382" width="108" height="14" rx="2" fill="#f5f5f5"/>
+        <text x="486" y="392" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">VERIFY SIG &amp; SCOPE</text>
+
+        <rect x="216" y="448" width="88" height="14" rx="2" fill="#f5f5f5"/>
+        <text x="260" y="458" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">200 OK RESPONSE</text>
+
+        <rect x="208" y="512" width="104" height="14" rx="2" fill="#f5f5f5"/>
+        <text x="260" y="522" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.06em">401 / 403 + AUDIT</text>
+
+        <!-- Actor boxes (drawn last, on top of lifelines) -->
+        <!-- Actor 1: Client App -->
+        <rect x="64" y="56" width="144" height="60" rx="6" fill="#f5f5f5"/>
+        <rect x="64" y="56" width="144" height="60" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1.2"/>
+        <rect x="76" y="64" width="44" height="14" rx="2" fill="#2d3142" fill-opacity="0.08"/>
+        <text x="98" y="74" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">CLIENT</text>
+        <text x="136" y="94" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans TC', sans-serif" text-anchor="middle">Client App</text>
+        <text x="136" y="108" fill="#5a6580" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Secret / Private Key</text>
+
+        <!-- Actor 2: Lab.Creds.WebApi (Focal) -->
+        <rect x="304" y="56" width="160" height="60" rx="6" fill="#f5f5f5"/>
+        <rect x="304" y="56" width="160" height="60" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1.4" fill-opacity="0.08"/>
+        <rect x="316" y="64" width="48" height="14" rx="2" fill="#bf4520" fill-opacity="0.14"/>
+        <text x="340" y="74" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">GATEWAY</text>
+        <text x="384" y="94" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans TC', sans-serif" text-anchor="middle">Lab.Creds.WebApi</text>
+        <text x="384" y="108" fill="#5a6580" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Verify &amp; Scope Policy</text>
+
+        <!-- Actor 3: Redis -->
+        <rect x="560" y="56" width="144" height="60" rx="6" fill="#f5f5f5"/>
+        <rect x="560" y="56" width="144" height="60" rx="6" fill="#ffffff" stroke="#4f5d75" stroke-width="1.1"/>
+        <rect x="572" y="64" width="40" height="14" rx="2" fill="#4f5d75" fill-opacity="0.10"/>
+        <text x="592" y="74" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">CACHE</text>
+        <text x="632" y="94" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans TC', sans-serif" text-anchor="middle">Redis</text>
+        <text x="632" y="108" fill="#5a6580" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">Key Cache &amp; Nonce</text>
+
+        <!-- Actor 4: PostgreSQL -->
+        <rect x="792" y="56" width="144" height="60" rx="6" fill="#f5f5f5"/>
+        <rect x="792" y="56" width="144" height="60" rx="6" fill="#ffffff" stroke="#4f5d75" stroke-width="1.1"/>
+        <rect x="804" y="64" width="40" height="14" rx="2" fill="#4f5d75" fill-opacity="0.10"/>
+        <text x="824" y="74" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">STORE</text>
+        <text x="864" y="94" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans TC', sans-serif" text-anchor="middle">PostgreSQL</text>
+        <text x="864" y="108" fill="#5a6580" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">ApiKeys &amp; AuditLogs</text>
+
+        <!-- Bottom Legend Strip -->
+        <line x1="64" y1="600" x2="936" y2="600" stroke="#2d3142" stroke-width="1" stroke-opacity="0.12"/>
+        <line x1="64" y1="624" x2="92" y2="624" stroke="#2e5aa8" stroke-width="1.4" marker-end="url(#signature-verification-flow-arrow-link)"/>
+        <text x="102" y="627" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">Signed HTTPS Request</text>
+
+        <line x1="276" y1="624" x2="304" y2="624" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#signature-verification-flow-arrow)"/>
+        <text x="314" y="627" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">Internal Lookup / Check</text>
+
+        <line x1="504" y1="624" x2="532" y2="624" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#signature-verification-flow-arrow)"/>
+        <text x="542" y="627" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace">Fallback / Error Return</text>
+
+        <line x1="728" y1="624" x2="756" y2="624" stroke="#bf4520" stroke-width="1.5" marker-end="url(#signature-verification-flow-arrow-accent)"/>
+        <text x="766" y="627" fill="#bf4520" font-size="9" font-family="'Geist Mono', monospace">Authorized Success (200)</text>
+      </svg>

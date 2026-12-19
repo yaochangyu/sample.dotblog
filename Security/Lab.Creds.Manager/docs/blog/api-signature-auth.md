@@ -28,6 +28,8 @@ NOTE：走 HTTPS / TLS 是基本前提，這裡討論的簽章是在 TLS 之上�
 
 這裡我把「所有呼叫端都要遵守的簽章要素」收斂成四個 HTTP Header 與一段固定格式的字串，稱為 Canonical String。
 
+![API 請求簽章與驗章流程](assets/signature-verification-flow.svg)
+
 必要的 HTTP Headers 如下：
 - `X-Key-Id`：對外公開的 Key 識別碼，讓伺服器知道要用哪一組金鑰與演算法來驗章。
 - `X-Timestamp`：Unix Epoch 秒數（UTC）。
@@ -113,6 +115,58 @@ public bool _02_驗證請求簽章(
 1. **重發寬限期 (Rotation Grace Period)**：直接把舊 Key 停用會讓線上呼叫端瞬間噴錯，所以重發 Key 時可以設定寬限期（例如 24 小時），讓新舊兩把 Key 在過渡期間都能通過驗章，到期後舊 Key 自動失效。
 2. **動態 Scope 授權**：把 Scope（如 `orders:read`、`orders:write`、`orders:delete`）綁在每一把 Key 上，而且調整 Scope 時只需要更新關聯表並清除 Redis 快取，不用重新頒發整把 Key。
 3. **註銷即時失效與稽核紀錄**：前台雖然會把 Key 資訊快取在 Redis，但只要後台執行註銷、停用系統或修改 Scope，就同步刪除對應的 `apikey:{keyId}` 快取，確保前台秒級生效。除此之外，當合法的 `KeyId` 發生驗章失敗 (`401`) 或權限不足 (`403`) 時，也會寫入稽核紀錄方便事後追查；至於找不到 `KeyId` 的匿名掃描請求則直接擋掉不寫資料庫，避免稽核表被惡意請求撐爆。
+
+---
+
+## 5. 受保護的 Demo API 實作 (`Lab.Creds.WebApi`)
+
+光看驗章流程比較抽象，這裡我另外準備了一支受保護的前台示範服務 `Lab.Creds.WebApi`，用來模擬實際業務 API 如何串接前面提到的簽章驗證與 Scope 授權。
+
+整個 Demo API 拆成公開與受保護兩類端點，這裡用一張表整理各個 HTTP Method 對應的保護策略：
+
+| 端點 | 所需 Scope | 保護重點 |
+|---|---|---|
+| `GET /health` | 無 | 公開健康檢查，不需簽章 |
+| `GET /api/orders`、`GET /api/orders/{orderId}` | `orders:read` | 簽章鎖定 Method、Path 與排序後的 Query String，搭配唯讀權限 |
+| `POST /api/orders` | `orders:write` | 驗證 Raw Body SHA-256 並檢查 Nonce 防重放，避免重複建單 |
+| `PUT /api/orders/{orderId}` | `orders:write` | 驗證 Raw Body SHA-256，並檢查訂單的 `OwnerSystemId` 是否屬於該系統 |
+| `PATCH /api/orders/{orderId}` | `orders:write` | 僅允許白名單欄位（`amount`、`note`）部分更新，同時檢查資源歸屬 |
+| `DELETE /api/orders/{orderId}` | `orders:delete` | 獨立出高風險刪除 Scope，並靠簽章中的 `METHOD` 防止把 `GET` 請求改造成 `DELETE` 重送 |
+
+在 ASP.NET Core 端點註冊時，只要透過 `.RequireAuthorization("Scope:...")` 就能把簽章驗證與細粒度 Scope 檢查套上去；底下示範 `PATCH` 與 `DELETE` 的寫法，重點在於驗完簽章後，業務層還是要自己守住「資源歸屬」與「欄位白名單」：
+
+```csharp
+// Demo API 端點註冊：簽章與 Scope 交給中介層驗證，端點內再檢查資源歸屬與欄位白名單
+app.MapPatch("/api/orders/{orderId}", (string orderId, JsonElement patchBody, HttpContext ctx) =>
+{
+    if (!orders.TryGetValue(orderId, out var existing))
+        return Results.NotFound();
+
+    var systemId = ctx.User.FindFirst("system_id")?.Value;
+    if (existing.OwnerSystemId is not null && existing.OwnerSystemId != systemId)
+        return Results.Forbid();
+
+    var amount = patchBody.TryGetProperty("amount", out var a) ? a.GetDecimal() : existing.Amount;
+    var note = patchBody.TryGetProperty("note", out var n) ? (n.GetString() ?? existing.Note) : existing.Note;
+    orders[orderId] = existing with { Amount = amount, Note = note };
+    return Results.Ok(new { patched = true, order = orders[orderId] });
+}).RequireAuthorization("Scope:orders:write");
+
+app.MapDelete("/api/orders/{orderId}", (string orderId, HttpContext ctx) =>
+{
+    if (!orders.TryGetValue(orderId, out var existing))
+        return Results.NotFound();
+
+    var systemId = ctx.User.FindFirst("system_id")?.Value;
+    if (existing.OwnerSystemId is not null && existing.OwnerSystemId != systemId)
+        return Results.Forbid();
+
+    orders.TryRemove(orderId, out _);
+    return Results.Ok(new { deleted = true, orderId });
+}).RequireAuthorization("Scope:orders:delete");
+```
+
+NOTE：簽章加上 Scope 只能證明「這把 Key 有權呼叫這類端點」，針對特定 ID 的 `PUT`、`PATCH`、`DELETE` 依然要在業務邏輯檢查 `OwnerSystemId`，這樣才能真正防範越權存取 (IDOR)。
 
 ---
 
