@@ -4,6 +4,8 @@ using Lab.Creds.Core;
 using Lab.Creds.WebApi.Auth;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.OpenApi;
+using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -16,11 +18,60 @@ builder.Services.AddAuthentication(SignatureAuthenticationHandler.SchemeName)
 builder.Services.AddSingleton<IAuthorizationPolicyProvider, ScopePolicyProvider>();
 builder.Services.AddSingleton<IAuthorizationHandler, ScopeAuthorizationHandler>();
 builder.Services.AddAuthorization();
+builder.Services.AddOpenApi(options =>
+{
+    options.AddDocumentTransformer((document, _, _) =>
+    {
+        document.Info = new OpenApiInfo
+        {
+            Title = "Lab.Creds.WebApi",
+            Version = "v1",
+            Description = "HMAC-SHA256 / ECDSA-P256 / ED25519 簽章驗證與動態 Scope 授權示範 API。" +
+                          "呼叫 /api/orders* 端點時需帶 X-Key-Id、X-Timestamp、X-Nonce、X-Signature 四個 Header。"
+        };
+
+        var headerDescriptions = new (string Name, string Description)[]
+        {
+            ("X-Key-Id", "API Key 識別碼（例如 ak_live_...）。"),
+            ("X-Timestamp", "Unix epoch seconds，須落在伺服器時間 ±300 秒內。"),
+            ("X-Nonce", "一次性隨機字串，防止 Replay 攻擊。"),
+            ("X-Signature", "對 Canonical String 簽章後的 Base64 字串。")
+        };
+
+        document.Components ??= new OpenApiComponents();
+        document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+
+        var requirement = new OpenApiSecurityRequirement();
+        foreach (var (name, description) in headerDescriptions)
+        {
+            document.Components.SecuritySchemes[name] = new OpenApiSecurityScheme
+            {
+                Name = name,
+                Type = SecuritySchemeType.ApiKey,
+                In = ParameterLocation.Header,
+                Description = description
+            };
+            requirement.Add(new OpenApiSecuritySchemeReference(name, document), new List<string>());
+        }
+
+        document.Security = [requirement];
+        return Task.CompletedTask;
+    });
+});
 
 var orders = new ConcurrentDictionary<string, OrderRecord>(StringComparer.OrdinalIgnoreCase);
 orders["ORD-001"] = new OrderRecord("ORD-001", 100m, "initial", null);
 
 var app = builder.Build();
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+    app.MapScalarApiReference(options =>
+    {
+        options.WithTitle("Lab.Creds.WebApi — Scalar API Reference");
+    });
+}
 
 app.UseAuthentication();
 app.UseAuthorization();
