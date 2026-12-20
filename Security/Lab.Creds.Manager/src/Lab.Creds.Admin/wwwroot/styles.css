@@ -60,6 +60,7 @@ input, select, textarea {
   padding: 8px 14px; border: 1px solid transparent; border-radius: 6px;
   cursor: pointer; font-size: 0.88rem; font-weight: 500;
 }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn.primary { background: var(--primary); color: #fff; }
 .btn.secondary { background: #fff; border-color: var(--border); color: var(--text); }
 .btn.danger { background: var(--danger); color: #fff; }
@@ -83,6 +84,18 @@ input, select, textarea {
 .checkbox-item input { width: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
 th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }
+.table-scroll {
+  max-height: 60vh;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.table-scroll thead th {
+  position: sticky;
+  top: 0;
+  background: #f9fafc;
+  z-index: 1;
+}
 .hidden { display: none !important; }
 .muted { color: var(--muted); font-size: 0.88rem; }
 .error { color: var(--danger); font-size: 0.88rem; }

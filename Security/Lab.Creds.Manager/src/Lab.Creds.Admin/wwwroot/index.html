@@ -126,12 +126,14 @@
               </div>
             </div>
           </div>
-          <table data-testid="audit-log-table">
-            <thead>
-              <tr><th>時間</th><th>操作</th><th>目標</th><th>執行者</th><th>摘要</th></tr>
-            </thead>
-            <tbody id="audit-table-body"></tbody>
-          </table>
+          <div class="table-scroll">
+            <table data-testid="audit-log-table">
+              <thead>
+                <tr><th>時間</th><th>操作</th><th>目標</th><th>執行者</th><th>摘要</th></tr>
+              </thead>
+              <tbody id="audit-table-body"></tbody>
+            </table>
+          </div>
           <div class="row-between" style="margin-top: 12px;" data-testid="audit-pagination">
             <span id="audit-page-info" data-testid="audit-page-info" class="muted"></span>
             <div class="actions-bar" style="margin-top: 0;">
@@ -364,6 +366,6 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>

@@ -386,64 +386,94 @@ public static class AdminKeyEndpoints
             string? action,
             string? targetId,
             string? cursor,
+            string direction = "next",
             int pageSize = 20,
             CancellationToken ct = default) =>
         {
             pageSize = Math.Clamp(pageSize, 1, 100);
+            var dir = direction.Trim().ToLowerInvariant();
+            if (dir is not ("next" or "prev"))
+            {
+                return Results.BadRequest(new { error = "direction 僅支援 next 或 prev。" });
+            }
 
-            var query = db.AuditLogs.AsNoTracking();
+            var hasCursor = !string.IsNullOrWhiteSpace(cursor);
+            DateTimeOffset cursorTime = default;
+            Guid cursorId = default;
+            if (hasCursor && !TryDecodeAuditCursor(cursor!, out cursorTime, out cursorId))
+            {
+                return Results.BadRequest(new { error = "無效的分頁游標 cursor。" });
+            }
+
+            var baseQuery = db.AuditLogs.AsNoTracking();
             if (!string.IsNullOrWhiteSpace(action))
             {
-                query = query.Where(a => a.Action == action);
+                baseQuery = baseQuery.Where(a => a.Action == action);
             }
             if (!string.IsNullOrWhiteSpace(targetId))
             {
-                query = query.Where(a => a.TargetId == targetId);
+                baseQuery = baseQuery.Where(a => a.TargetId == targetId);
             }
 
-            if (!string.IsNullOrWhiteSpace(cursor))
-            {
-                if (!TryDecodeAuditCursor(cursor, out var cursorTime, out var cursorId))
-                {
-                    return Results.BadRequest(new { error = "無效的分頁游標 cursor。" });
-                }
+            var isPrev = hasCursor && dir == "prev";
+            var query = hasCursor
+                ? ApplyCursor(baseQuery, cursorTime, cursorId, newer: isPrev)
+                : baseQuery;
 
-                query = query.Where(a =>
-                    a.CreatedAt < cursorTime
-                    || (a.CreatedAt == cursorTime && a.Id.CompareTo(cursorId) < 0));
-            }
+            var ordered = isPrev
+                ? query.OrderBy(a => a.CreatedAt).ThenBy(a => a.Id)
+                : query.OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id);
 
-            var fetched = await query
-                .OrderByDescending(a => a.CreatedAt)
-                .ThenByDescending(a => a.Id)
+            var fetched = await ordered
                 .Take(pageSize + 1)
-                .Select(a => new
-                {
-                    a.Id,
-                    a.Action,
-                    a.TargetType,
-                    a.TargetId,
-                    a.Actor,
-                    a.DetailJson,
-                    a.CreatedAt
-                })
+                .Select(a => new AuditLogDto(
+                    a.Id, a.Action, a.TargetType, a.TargetId, a.Actor, a.DetailJson, a.CreatedAt))
                 .ToListAsync(ct);
 
-            var hasNext = fetched.Count > pageSize;
-            var items = hasNext ? fetched.Take(pageSize).ToList() : fetched;
-            var nextCursor = hasNext && items.Count > 0
-                ? EncodeAuditCursor(items[^1].CreatedAt, items[^1].Id)
-                : null;
+            var hasMoreInDirection = fetched.Count > pageSize;
+            var items = hasMoreInDirection ? fetched.Take(pageSize).ToList() : fetched;
+            if (isPrev)
+            {
+                items.Reverse();
+            }
+
+            var hasPrev = isPrev
+                ? hasMoreInDirection
+                : hasCursor && items.Count > 0 && await ApplyCursor(baseQuery, items[0].CreatedAt, items[0].Id, newer: true).AnyAsync(ct);
+
+            var hasNext = isPrev
+                ? items.Count > 0 && await ApplyCursor(baseQuery, items[^1].CreatedAt, items[^1].Id, newer: false).AnyAsync(ct)
+                : hasMoreInDirection;
 
             return Results.Ok(new
             {
                 items,
                 pageSize,
+                hasPrev,
+                prevCursor = hasPrev && items.Count > 0 ? EncodeAuditCursor(items[0].CreatedAt, items[0].Id) : null,
                 hasNext,
-                nextCursor
+                nextCursor = hasNext && items.Count > 0 ? EncodeAuditCursor(items[^1].CreatedAt, items[^1].Id) : null
             });
         });
     }
+
+    private static IQueryable<AuditLog> ApplyCursor(
+        IQueryable<AuditLog> query,
+        DateTimeOffset cursorTime,
+        Guid cursorId,
+        bool newer) =>
+        newer
+            ? query.Where(a => a.CreatedAt > cursorTime || (a.CreatedAt == cursorTime && a.Id.CompareTo(cursorId) > 0))
+            : query.Where(a => a.CreatedAt < cursorTime || (a.CreatedAt == cursorTime && a.Id.CompareTo(cursorId) < 0));
+
+    private sealed record AuditLogDto(
+        Guid Id,
+        string Action,
+        string TargetType,
+        string TargetId,
+        string Actor,
+        string DetailJson,
+        DateTimeOffset CreatedAt);
 
     private static (ApiKey? Entity, string? Secret, string? PrivatePem, string? Error) CreateApiKeyEntity(
         Guid systemId,

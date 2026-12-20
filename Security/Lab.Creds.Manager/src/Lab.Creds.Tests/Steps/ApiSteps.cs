@@ -334,6 +334,103 @@ public sealed class ApiSteps(ScenarioState state)
         Assert.Equal(0, items.GetArrayLength());
     }
 
+    private List<Guid> _page1Ids = [];
+    private int _auditPageSize;
+    private string? _lastNextCursor;
+    private string? _lastPrevCursor;
+
+    [Given("已連續建立 {int} 個 Scope 產生稽核紀錄")]
+    public async Task GivenCreateMultipleScopes(int count)
+    {
+        for (var i = 1; i <= count; i++)
+        {
+            await CreateScopeAsync($"audit:scope-{i}");
+        }
+    }
+
+    [When("管理員查詢稽核紀錄每頁 {int} 筆取得第 1 頁")]
+    public async Task WhenQueryAuditFirstPage(int pageSize)
+    {
+        _auditPageSize = pageSize;
+        state.LastResponse = await state.AdminClient.GetAsync($"/api/admin/audit-logs?pageSize={pageSize}&direction=next");
+        state.LastResponseBody = await state.LastResponse.Content.ReadAsStringAsync();
+    }
+
+    [When("管理員使用 nextCursor 往後翻至第 2 頁")]
+    public async Task WhenQueryAuditNextPage()
+    {
+        Assert.False(string.IsNullOrWhiteSpace(_lastNextCursor));
+        state.LastResponse = await state.AdminClient.GetAsync(
+            $"/api/admin/audit-logs?pageSize={_auditPageSize}&direction=next&cursor={Uri.EscapeDataString(_lastNextCursor!)}");
+        state.LastResponseBody = await state.LastResponse.Content.ReadAsStringAsync();
+    }
+
+    [When("管理員使用 prevCursor 往前翻回第 1 頁")]
+    public async Task WhenQueryAuditPrevPage()
+    {
+        Assert.False(string.IsNullOrWhiteSpace(_lastPrevCursor));
+        state.LastResponse = await state.AdminClient.GetAsync(
+            $"/api/admin/audit-logs?pageSize={_auditPageSize}&direction=prev&cursor={Uri.EscapeDataString(_lastPrevCursor!)}");
+        state.LastResponseBody = await state.LastResponse.Content.ReadAsStringAsync();
+    }
+
+    [When("管理員以 direction {string} 查詢稽核紀錄")]
+    public async Task WhenQueryAuditWithDirection(string direction)
+    {
+        state.LastResponse = await state.AdminClient.GetAsync($"/api/admin/audit-logs?direction={Uri.EscapeDataString(direction)}");
+        state.LastResponseBody = await state.LastResponse.Content.ReadAsStringAsync();
+    }
+
+    [Then("該頁應有 {int} 筆紀錄且 hasPrev 為 {word} 且 hasNext 為 {word}")]
+    public void ThenAuditPageShouldHaveFlags(int expectedCount, string expectedHasPrev, string expectedHasNext)
+    {
+        using var doc = JsonDocument.Parse(state.LastResponseBody!);
+        var root = doc.RootElement;
+        var items = root.GetProperty("items");
+        Assert.Equal(expectedCount, items.GetArrayLength());
+        Assert.Equal(bool.Parse(expectedHasPrev), root.GetProperty("hasPrev").GetBoolean());
+        Assert.Equal(bool.Parse(expectedHasNext), root.GetProperty("hasNext").GetBoolean());
+
+        _page1Ids = items.EnumerateArray().Select(x => x.GetProperty("id").GetGuid()).ToList();
+        _lastPrevCursor = root.GetProperty("prevCursor").ValueKind == JsonValueKind.String
+            ? root.GetProperty("prevCursor").GetString()
+            : null;
+        _lastNextCursor = root.GetProperty("nextCursor").ValueKind == JsonValueKind.String
+            ? root.GetProperty("nextCursor").GetString()
+            : null;
+    }
+
+    [Then("該頁應有 {int} 筆紀錄且 hasPrev 為 {word} 且與第 1 頁無重複")]
+    public void ThenAuditPage2ShouldHaveNoDuplicates(int expectedCount, string expectedHasPrev)
+    {
+        using var doc = JsonDocument.Parse(state.LastResponseBody!);
+        var root = doc.RootElement;
+        var items = root.GetProperty("items");
+        Assert.Equal(expectedCount, items.GetArrayLength());
+        Assert.Equal(bool.Parse(expectedHasPrev), root.GetProperty("hasPrev").GetBoolean());
+
+        var page2Ids = items.EnumerateArray().Select(x => x.GetProperty("id").GetGuid()).ToList();
+        Assert.Empty(page2Ids.Intersect(_page1Ids));
+
+        _lastPrevCursor = root.GetProperty("prevCursor").ValueKind == JsonValueKind.String
+            ? root.GetProperty("prevCursor").GetString()
+            : null;
+        _lastNextCursor = root.GetProperty("nextCursor").ValueKind == JsonValueKind.String
+            ? root.GetProperty("nextCursor").GetString()
+            : null;
+    }
+
+    [Then("該頁應與第 1 頁的 ID 順序完全一致且 hasPrev 為 {word}")]
+    public void ThenAuditPrevPageShouldMatchPage1(string expectedHasPrev)
+    {
+        using var doc = JsonDocument.Parse(state.LastResponseBody!);
+        var root = doc.RootElement;
+        var items = root.GetProperty("items");
+        var actualIds = items.EnumerateArray().Select(x => x.GetProperty("id").GetGuid()).ToList();
+        Assert.Equal(_page1Ids, actualIds);
+        Assert.Equal(bool.Parse(expectedHasPrev), root.GetProperty("hasPrev").GetBoolean());
+    }
+
     private async Task CreateScopeAsync(string name)
     {
         var resp = await state.AdminClient.PostAsJsonAsync("/api/admin/scopes", new

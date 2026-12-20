@@ -39,7 +39,16 @@ builder.Services.AddAuthorization();
 var app = builder.Build();
 
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        if (app.Environment.IsDevelopment())
+        {
+            ctx.Context.Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+        }
+    }
+});
 
 app.UseAuthentication();
 app.UseAuthorization();

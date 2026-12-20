@@ -8,8 +8,9 @@ const state = {
   pendingSystemId: null,
   rotateKeyId: null,
   auditPageSize: 20,
-  auditCursorStack: [null],
+  auditPrevCursor: null,
   auditNextCursor: null,
+  auditHasPrev: false,
   auditHasNext: false
 };
 
@@ -766,50 +767,43 @@ document.getElementById('close-modal-btn').addEventListener('click', () => {
   document.getElementById('one-time-modal').classList.add('hidden');
 });
 
-document.getElementById('refresh-audit-btn').addEventListener('click', () => {
-  state.auditCursorStack = [null];
-  loadAuditLogs();
-});
+document.getElementById('refresh-audit-btn').addEventListener('click', () => loadAuditLogs(null, 'next'));
 
-document.getElementById('audit-action-filter').addEventListener('change', () => {
-  state.auditCursorStack = [null];
-  loadAuditLogs();
-});
+document.getElementById('audit-action-filter').addEventListener('change', () => loadAuditLogs(null, 'next'));
 
 document.getElementById('audit-page-size').addEventListener('change', (e) => {
   state.auditPageSize = parseInt(e.target.value, 10) || 20;
-  state.auditCursorStack = [null];
-  loadAuditLogs();
+  loadAuditLogs(null, 'next');
 });
 
 document.getElementById('audit-prev-btn').addEventListener('click', () => {
-  if (state.auditCursorStack.length > 1) {
-    state.auditCursorStack.pop();
-    loadAuditLogs();
+  if (state.auditHasPrev && state.auditPrevCursor) {
+    loadAuditLogs(state.auditPrevCursor, 'prev');
   }
 });
 
 document.getElementById('audit-next-btn').addEventListener('click', () => {
   if (state.auditHasNext && state.auditNextCursor) {
-    state.auditCursorStack.push(state.auditNextCursor);
-    loadAuditLogs();
+    loadAuditLogs(state.auditNextCursor, 'next');
   }
 });
 
-async function loadAuditLogs() {
+async function loadAuditLogs(cursor = null, direction = 'next') {
   const action = document.getElementById('audit-action-filter').value;
-  const currentCursor = state.auditCursorStack[state.auditCursorStack.length - 1];
   const params = new URLSearchParams({
-    pageSize: String(state.auditPageSize)
+    pageSize: String(state.auditPageSize),
+    direction
   });
-  if (currentCursor) {
-    params.set('cursor', currentCursor);
+  if (cursor) {
+    params.set('cursor', cursor);
   }
   if (action) {
     params.set('action', action);
   }
 
   const res = await api(`/api/admin/audit-logs?${params.toString()}`);
+  state.auditHasPrev = Boolean(res.hasPrev);
+  state.auditPrevCursor = res.prevCursor || null;
   state.auditHasNext = Boolean(res.hasNext);
   state.auditNextCursor = res.nextCursor || null;
 
@@ -828,8 +822,8 @@ async function loadAuditLogs() {
   }
 
   document.getElementById('audit-page-info').textContent =
-    `第 ${state.auditCursorStack.length} 頁（Cursor 分頁，本頁 ${res.items.length} 筆）`;
-  document.getElementById('audit-prev-btn').disabled = state.auditCursorStack.length <= 1;
+    `本頁 ${res.items.length} 筆（雙向 Cursor 分頁）`;
+  document.getElementById('audit-prev-btn').disabled = !state.auditHasPrev;
   document.getElementById('audit-next-btn').disabled = !state.auditHasNext;
 }
 
