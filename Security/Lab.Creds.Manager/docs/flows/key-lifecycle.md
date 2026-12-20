@@ -5,12 +5,12 @@
 ```mermaid
 stateDiagram-v2
     [*] --> Active : 頒發 Key (Issue)
-    Active --> Active : 更新 Scopes (PUT /scopes，免重發)
+    Active --> Active : 編輯資訊/Scopes (PATCH /keys/{keyId})
     Active --> Rotating : 重發 Key 且 gracePeriodSeconds > 0
     Active --> Revoked : 重發 Key 且 gracePeriodSeconds = 0
     Active --> Revoked : 註銷 Key (Revoke)
     Revoked --> Active : 恢復啟用 (Activate)
-    Rotating --> Rotating : 更新 Scopes (PUT /scopes)
+    Rotating --> Rotating : 編輯資訊/Scopes (PATCH /keys/{keyId})
     Rotating --> Revoked : 註銷 Key (Revoke)
     Rotating --> Expired : 超過 ExpiresAt (驗章時判定失效)
     Active --> Deleted : 刪除 Key (Delete)
@@ -55,7 +55,10 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant Redis as Redis Cache
 
-    alt 更新 Scopes (PUT /api/admin/keys/{keyId}/scopes)
+    alt 編輯資訊與 Scopes (PATCH /api/admin/keys/{keyId})
+        Admin->>AdminApi: 送出 Owner / Contact / ScopeIds
+        AdminApi->>DB: 更新欄位與 ApiKeyScopes，寫入 KeyMetadataUpdated
+    else 更新 Scopes (PUT /api/admin/keys/{keyId}/scopes)
         Admin->>AdminApi: 送出同系統下的新 ScopeIds
         AdminApi->>DB: 置換 ApiKeyScopes 並寫入 AuditLog (KeyScopesUpdated)
     else 重發 Key (POST /api/admin/keys/{keyId}/rotate)
@@ -64,6 +67,9 @@ sequenceDiagram
     else 註銷 Key (POST /api/admin/keys/{keyId}/revoke)
         Admin->>AdminApi: 送出註銷原因
         AdminApi->>DB: 標記 Status = Revoked，寫入 AuditLog (KeyRevoked)
+    else 恢復啟用 (POST /api/admin/keys/{keyId}/activate)
+        Admin->>AdminApi: 恢復啟用已註銷 Key
+        AdminApi->>DB: 標記 Status = Active，HMAC 解密 Secret 並寫入 KeyActivated / KeySecretRevealed
     else 刪除 Key (DELETE /api/admin/keys/{keyId})
         Admin->>AdminApi: 確認刪除
         AdminApi->>DB: 移除 ApiKey (Cascade ApiKeyScopes)，寫入 AuditLog (KeyDeleted)

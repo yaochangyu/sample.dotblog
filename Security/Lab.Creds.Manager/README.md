@@ -9,11 +9,15 @@
 - **雙模式簽章驗證**：依 `X-Key-Id` 自動分派 `HMAC-SHA256`、`ECDSA-P256` 或 `ED25519` 驗章（演算法由 Server 查表決定，不信任呼叫端指定）。
 - **防重放攻擊（Anti-Replay）**：Timestamp ±300 秒誤差視窗 + Redis `SET NX` 單次 Nonce 檢查（Fail-Closed）。
 - **完整 Key 生命週期**：
-  - 頒發（HMAC Secret 使用 AES-256-GCM 加密儲存；非對稱支援「本系統代產一次性私鑰」或「自行貼上公鑰 PEM」）。
+  - 頒發（HMAC Secret 使用 AES-256-GCM 加密儲存；非對稱支援「本系統代產一次性私鑰」或「自行貼上公鑰 PEM」），並可記錄使用對象（`Owner`）與聯繫方式（`Contact`）。
+  - 編輯（透過 `PATCH /api/admin/keys/{keyId}` 一次更新使用對象、聯繫方式與 Scopes，免重發 Key）。
   - 重發（Rotate，支援設定舊 Key 寬限期或立即失效）。
-  - 註銷（Revoke）與刪除（Delete），立即清除 Redis 快取秒級生效。
-- **系統級 Scope 控管**：每個系統可自訂 Scope Catalog，且每把 Key 可動態調整 Scope（無須重發 Key）。
-- **稽核紀錄（AuditLogs）**：記錄後台所有操作異動，並記錄識別到合法 `KeyId` 的前台授權失敗（`AuthFailed` / `ScopeDenied`）。
+  - 註銷（Revoke）、恢復啟用（Activate，HMAC Key 可解密取回 Secret 並寫入 `KeySecretRevealed` 稽核）與刪除（Delete），立即清除 Redis 快取秒級生效。
+- **系統級 Scope 控管**：在 `/systems` 頁面透過 `API Keys` / `Scopes` 子分頁統一管理各系統的 Scope 與 Key 權限。
+- **帳號管理與密碼政策**：
+  - 資料庫管理員帳號（`AdminUsers`）支援三種角色：`SuperAdmin`（含 `/accounts` 帳號管理）、`Admin`（系統／金鑰／Scope 管理）與 `Viewer`（唯讀檢視）。
+  - 首次啟動自動建立預設 `SuperAdmin` 並要求首次登入強制變更密碼；密碼效期 180 天（到期前 14 天顯示提醒），重設密碼或停用帳號透過 `SecurityStamp` 即時踢出既有登入階段。
+- **稽核紀錄（AuditLogs）**：記錄後台所有操作異動（含登入失敗、密碼變更、Key Secret 取回），並記錄識別到合法 `KeyId` 的前台授權失敗（`AuthFailed` / `ScopeDenied`），支援雙向游標分頁與操作篩選。
 
 ---
 
@@ -58,8 +62,8 @@ dotnet run --project src/Lab.Creds.Admin --urls http://localhost:5100 --environm
 dotnet run --project src/Lab.Creds.WebApi --urls http://localhost:5200 --environment Development
 ```
 
-- **後台網址**：http://localhost:5100/
-  - 開發環境預設帳號：`admin`
+- **後台網址**：http://localhost:5100/（首次登入會強制要求變更密碼）
+  - 開發環境預設帳號：`admin`（角色：`SuperAdmin`）
   - 開發環境預設密碼：`admin-dev-password`
 - **前台健康檢查**：http://localhost:5200/health
 

@@ -73,6 +73,8 @@ Lab.Creds.Manager/
 | `SecretHint` | `varchar(16)` (Nullable) | 遮罩提示（例如 `****a1b2`），供後台列表顯示 |
 | `PublicKeyPem` | `text` (Nullable) | SPKI PEM 格式公鑰（僅非對稱演算法有值） |
 | `Status` | `varchar(24)` | `Active` \| `Rotating`（寬限期中） \| `Revoked` |
+| `Owner` | `varchar(128)` (Nullable) | 使用對象／團隊名稱（給誰用） |
+| `Contact` | `varchar(256)` (Nullable) | 聯繫方式（Email / Slack / 分機等） |
 | `ExpiresAt` | `timestamptz` (Nullable) | 過期時間（重發時舊 Key 可設定寬限期到期時間） |
 | `ReplacedByKeyId` | `varchar(64)` (Nullable) | 重發時指向新 Key 的 `KeyId` |
 | `RevokedAt` | `timestamptz` (Nullable) | 註銷時間 |
@@ -99,12 +101,26 @@ Lab.Creds.Manager/
 | 欄位 | 型別 | 說明 |
 |---|---|---|
 | `Id` | `uuid` (PK) | 主鍵 |
-| `Action` | `varchar(64)` | 操作類型（`KeyIssued`、`KeyRotated`、`KeyRevoked`、`KeyScopesUpdated` 等） |
-| `TargetType` | `varchar(32)` | `System` \| `ApiKey` \| `Scope` |
+| `Action` | `varchar(64)` | 操作類型（`KeyIssued`、`KeyRotated`、`KeyRevoked`、`KeyActivated`、`KeySecretRevealed`、`KeyMetadataUpdated`、`KeyScopesUpdated`、`KeyDeleted`、`AccountCreated`、`AccountUpdated`、`AccountPasswordReset`、`AccountPasswordChanged`、`LoginFailed` 等） |
+| `TargetType` | `varchar(32)` | `System` \| `ApiKey` \| `Scope` \| `AdminUser` |
 | `TargetId` | `varchar(64)` | 目標識別碼 |
 | `Actor` | `varchar(64)` | 操作管理員識別 |
-| `DetailJson` | `jsonb` | 變更前後摘要（**嚴禁記錄明文 Secret 或私鑰**） |
+| `DetailJson` | `jsonb` | 變更前後摘要（**嚴禁記錄明文 Secret、私鑰或密碼**） |
 | `CreatedAt` | `timestamptz` | 發生時間 |
+
+#### `AdminUsers`（後台管理員帳號）
+| 欄位 | 型別 | 說明 |
+|---|---|---|
+| `Id` | `uuid` (PK) | 主鍵 |
+| `Username` | `varchar(64)` (Unique) | 登入帳號 |
+| `DisplayName` | `varchar(128)` | 顯示名稱 |
+| `PasswordHash` | `varchar(512)` | PBKDF2 密碼雜湊（`PasswordHasher<AdminUser>`） |
+| `SecurityStamp` | `varchar(64)` | 每次重設密碼或停用時輪替，Cookie 驗證即時踢出舊階段 |
+| `Role` | `varchar(24)` | `SuperAdmin` \| `Admin` \| `Viewer` |
+| `IsEnabled` | `boolean` | 帳號是否啟用 |
+| `MustChangePassword` | `boolean` | 首次登入或重設密碼後強制於 `/change-password` 改密碼 |
+| `PasswordChangedAt` | `timestamptz` | 最後密碼變更時間（效期 180 天，前 14 天顯示提醒） |
+| `CreatedAt` | `timestamptz` | 建立時間 |
 
 ---
 
@@ -192,13 +208,16 @@ Lab.Creds.Manager/
 #### Key 管理 (`/api/admin/keys`)
 - `GET /api/admin/systems/{systemId}/keys`：查詢特定系統的所有 Key（含狀態、演算法、`SecretHint` / 公鑰指紋、Scopes、過期時間）。
 - `POST /api/admin/systems/{systemId}/keys`：頒發新 Key。
-  - Request：`algorithm`（`HMAC-SHA256` | `ECDSA-P256` | `ED25519`）、`scopeIds`、`publicKeyPem`（非對稱選填；若留空則由後台代產）、`expiresAt`（選填）。
-  - Response：回傳 `keyId`；若為 `HMAC-SHA256` 則**僅此次**回傳明文 `secret`；若為後台代產非對稱金鑰則**僅此次**回傳 `privateKeyPem`。
+  - Request：`algorithm`（`HMAC-SHA256` | `ECDSA-P256` | `ED25519`）、`scopeIds`、`publicKeyPem`（非對稱選填；若留空則由後台代產）、`expiresAt`（選填）、`owner`（選填）、`contact`（選填）。
+  - Response：回傳 `keyId`、`owner`、`contact`；若為 `HMAC-SHA256` 則**僅此次**回傳明文 `secret`；若為後台代產非對稱金鑰則**僅此次**回傳 `privateKeyPem`。
+- `PATCH /api/admin/keys/{keyId}`：更新 Key 資訊與 Scopes（`owner`、`contact`、`scopeIds` 選填），若有傳 `scopeIds` 則同步更新 `ApiKeyScopes` 並清除 Redis 快取。
 - `POST /api/admin/keys/{keyId}/rotate`：重發 Key。
-  - Request：`gracePeriodSeconds`（預設 `86400`，`0` 代表立即失效）、`publicKeyPem`（非對稱選填）。
+  - Request：`gracePeriodSeconds`（預設 `86400`，`0` 代表立即失效）、`publicKeyPem`（非對稱選填）、`scopeIds`（選填）、`owner` / `contact`（選填，未傳則沿用舊 Key）。
   - Response：新 Key 資訊（含一次性明文 `secret` 或 `privateKeyPem`）與舊 Key 寬限期到期時間。
 - `POST /api/admin/keys/{keyId}/revoke`：註銷 Key（`reason` 選填）。
-- `PUT /api/admin/keys/{keyId}/scopes`：更新該 Key 的 Scope 清單（`scopeIds`）。
+- `POST /api/admin/keys/{keyId}/activate`：恢復啟用已註銷的 Key；若為 HMAC Key 會解密回傳 `secret` 並寫入 `KeySecretRevealed` 稽核紀錄，若為非對稱則回傳 `publicKeyPem`。
+- `PUT /api/admin/keys/{keyId}/scopes`：單獨更新該 Key 的 Scope 清單（`scopeIds`）。
+- `DELETE /api/admin/keys/{keyId}`：永久刪除 Key 並清除快取。
 
 #### Scope Catalog 管理 (`/api/admin/scopes`)
 - `GET /api/admin/scopes`：查詢所有 Scope 定義。
@@ -214,7 +233,7 @@ Lab.Creds.Manager/
 2. **系統管理頁（`/systems`）**：
    - 左側為系統列表，支援新增／編輯／啟停／刪除系統。
    - 右側為選定系統的詳情面板，透過 **`API Keys (N)`**（預設）與 **`Scopes (M)`** 兩個子分頁切換：
-     - **API Keys 子分頁**：列表顯示 KeyId、演算法、狀態標籤（Active / Rotating / Revoked）、已綁定 Scopes、到期時間；提供頒發（選擇演算法、非對稱切換「貼上公鑰」或「後台代產」、勾選 Scopes，送出後跳出一次性憑證複製／下載提示框）、重發、註銷、恢復啟用、刪除與直接勾選儲存 Scopes。
+     - **API Keys 子分頁**：列表顯示 KeyId、演算法、憑證提示、使用對象（`Owner`）、聯繫方式（`Contact`）、狀態標籤（Active / Rotating / Revoked）、唯讀已綁定 Scopes 標籤、到期時間；提供頒發（填入使用對象／聯繫方式、選擇演算法、非對稱切換「貼上公鑰」或「後台代產」、勾選 Scopes，送出後跳出一次性憑證複製／下載提示框）、**編輯**（單一 Modal 同時修改使用對象、聯繫方式與 Scopes）、重發、註銷、恢復啟用（顯示 KeyId 與 Secret／公鑰供複製）、刪除。
      - **Scopes 子分頁**：顯示並管理該系統底下的 Scope（新增、編輯、啟停、刪除）；新增時固定綁定目前選定的系統（已移除獨立 `/scopes` 路由）。
 3. **稽核紀錄頁（`/audit`）**：分頁查詢操作紀錄與授權／登入失敗事件。
 4. **帳號管理頁（`/accounts`）**：僅 `SuperAdmin` 可存取。
