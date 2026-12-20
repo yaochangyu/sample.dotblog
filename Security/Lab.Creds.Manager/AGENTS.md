@@ -13,7 +13,7 @@
 ## 專案結構
 - `src/Lab.Creds.Core`：共用實體、`CredsDbContext`、加解密、簽章驗章、Redis 快取與防重放
 - `src/Lab.Creds.Admin`：後台 REST API（`/api/admin/**`）與同源託管 `wwwroot` 單頁管理介面
-- `src/Lab.Creds.WebApi`：受保護前台 API（`SignatureAuthenticationHandler` + `ScopePolicyProvider`）
+- `src/Lab.Creds.WebApi`：受保護前台 API（`SignatureAuthenticationHandler` + `ScopePolicyProvider`），Development 環境提供 OpenAPI（`/openapi/v1.json`）與 Scalar UI（`/scalar/v1`）
 - `src/Lab.Creds.Tests`：xUnit + Reqnroll BDD（Testcontainers + `WebApplicationFactory` + Playwright）
 
 ## 開發與安全守則
@@ -21,6 +21,7 @@
 - **快取一致性**：任何影響系統、Key 或 Scope 狀態的操作，必須同步清除 Redis 對應 `apikey:{keyId}` 快取。
 - **Scope 模型**：`Scope` 歸屬於特定 `SystemId`（唯一索引 `(SystemId, Name)`），Key 僅能指派所屬系統下的 Scope。
 - **前端互動**：`Lab.Creds.Admin/wwwroot` 禁止使用原生 `prompt()` / `alert()` / `confirm()`，一律使用頁內 Modal 並保留 `data-testid`。
+- **API 文件**：`Lab.Creds.WebApi` 僅於 `Development` 環境掛載 `MapOpenApi()` 與 `MapScalarApiReference()`；調整 Minimal API 端點或認證 Header 時須維持 `AddOpenApi` SecurityScheme 定義同步。
 
 ## BDD 測試規範
 - **BDD 先行、無 Mock Object**：先寫 Reqnroll `.feature` 再實作；相依設施一律使用 `Testcontainers.PostgreSql` 與 `Testcontainers.Redis`（時間控制除外，透過 `MutableTimeProvider`）。

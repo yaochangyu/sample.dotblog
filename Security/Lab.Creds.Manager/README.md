@@ -66,6 +66,8 @@ dotnet run --project src/Lab.Creds.WebApi --urls http://localhost:5200 --environ
   - 開發環境預設帳號：`admin`（角色：`SuperAdmin`）
   - 開發環境預設密碼：`admin-dev-password`
 - **前台健康檢查**：http://localhost:5200/health
+- **前台 API 文件（Scalar UI，僅 Development）**：http://localhost:5200/scalar/v1
+- **OpenAPI 規格 JSON（僅 Development）**：http://localhost:5200/openapi/v1.json
 
 ### 4. 執行測試（BDD + Playwright E2E）
 測試使用 Testcontainers 與動態隨機埠，不需額外設定且不會與開發環境的 `5100` / `5200` 衝突：
@@ -92,6 +94,8 @@ dotnet test Lab.Creds.Manager.slnx
 | Method & Path | 所需 Scope | 說明 |
 |---|---|---|
 | `GET /health` | — | 公開健康檢查 |
+| `GET /scalar/v1` | — | Scalar API 互動式文件介面（僅 Development） |
+| `GET /openapi/v1.json` | — | OpenAPI 3.1.1 規格檔（僅 Development） |
 | `GET /api/orders` | `orders:read` | 查詢訂單列表 |
 | `GET /api/orders/{orderId}` | `orders:read` | 查詢單筆訂單 |
 | `POST /api/orders` | `orders:write` | 建立訂單 |
