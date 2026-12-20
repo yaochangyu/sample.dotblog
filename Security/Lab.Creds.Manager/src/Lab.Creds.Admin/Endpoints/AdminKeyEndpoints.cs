@@ -31,6 +31,7 @@ public static class AdminKeyEndpoints
 
     public sealed record RevokeKeyRequest(string? Reason);
     public sealed record UpdateKeyScopesRequest(Guid[] ScopeIds);
+    public sealed record UpdateKeyMetadataRequest(string? Owner, string? Contact);
 
     public static void MapAdminKeyEndpoints(this WebApplication app)
     {
@@ -325,6 +326,38 @@ public static class AdminKeyEndpoints
                 apiKey.Status,
                 secret,
                 publicKeyPem = apiKey.PublicKeyPem
+            });
+        }).RequireAuthorization(AdminPolicies.AdminOnly);
+
+        admin.MapPatch("/keys/{keyId}", async (
+            string keyId,
+            UpdateKeyMetadataRequest req,
+            CredsDbContext db,
+            TimeProvider timeProvider,
+            ClaimsPrincipal user,
+            CancellationToken ct) =>
+        {
+            var apiKey = await db.ApiKeys.FirstOrDefaultAsync(k => k.KeyId == keyId, ct);
+            if (apiKey is null)
+            {
+                return Results.NotFound();
+            }
+
+            apiKey.Owner = string.IsNullOrWhiteSpace(req.Owner) ? null : req.Owner.Trim();
+            apiKey.Contact = string.IsNullOrWhiteSpace(req.Contact) ? null : req.Contact.Trim();
+
+            AuditLogger.Add(db, timeProvider, "KeyMetadataUpdated", "ApiKey", apiKey.KeyId,
+                user.Identity?.Name ?? "admin",
+                new { apiKey.Owner, apiKey.Contact });
+
+            await db.SaveChangesAsync(ct);
+
+            return Results.Ok(new
+            {
+                apiKey.Id,
+                apiKey.KeyId,
+                apiKey.Owner,
+                apiKey.Contact
             });
         }).RequireAuthorization(AdminPolicies.AdminOnly);
 

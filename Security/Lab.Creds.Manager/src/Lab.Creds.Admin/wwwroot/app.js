@@ -671,6 +671,7 @@ function renderKeys() {
         <div class="checkbox-group" data-testid="key-scopes-inline" style="margin-top: 4px;"></div>
       </div>
       <div class="actions-bar">
+        <button class="btn secondary small" data-testid="edit-key-btn" type="button">編輯</button>
         ${!isRevoked ? `
           <button class="btn secondary small" data-testid="rotate-key-btn" type="button">重發 (Rotate)</button>
           <button class="btn danger small" data-testid="revoke-key-btn" type="button">註銷 (Revoke)</button>
@@ -720,6 +721,11 @@ function renderKeys() {
           await loadKeys(state.selectedSystemId);
         });
       }
+    }
+
+    const editBtn = div.querySelector('[data-testid="edit-key-btn"]');
+    if (editBtn) {
+      editBtn.addEventListener('click', () => openEditKeyModal(k));
     }
 
     const rotateBtn = div.querySelector('[data-testid="rotate-key-btn"]');
@@ -825,6 +831,40 @@ document.getElementById('edit-scopes-form').addEventListener('submit', async (e)
 });
 
 
+
+function openEditKeyModal(key) {
+  state.pendingKeyId = key.keyId;
+  setElementError('edit-key-error', '');
+  document.getElementById('edit-key-id').textContent = key.keyId;
+  document.getElementById('edit-key-owner').value = key.owner || '';
+  document.getElementById('edit-key-contact').value = key.contact || '';
+  document.getElementById('edit-key-modal').classList.remove('hidden');
+}
+
+document.getElementById('edit-key-cancel-btn').addEventListener('click', () => {
+  document.getElementById('edit-key-modal').classList.add('hidden');
+  state.pendingKeyId = null;
+});
+
+document.getElementById('edit-key-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!state.pendingKeyId) return;
+  const keyId = state.pendingKeyId;
+  const owner = document.getElementById('edit-key-owner').value.trim() || null;
+  const contact = document.getElementById('edit-key-contact').value.trim() || null;
+  try {
+    setElementError('edit-key-error', '');
+    await api(`/api/admin/keys/${keyId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ owner, contact })
+    });
+    document.getElementById('edit-key-modal').classList.add('hidden');
+    state.pendingKeyId = null;
+    await loadKeys(state.selectedSystemId);
+  } catch (err) {
+    setElementError('edit-key-error', err.message);
+  }
+});
 
 function openRevokeModal(keyId) {
   state.pendingKeyId = keyId;

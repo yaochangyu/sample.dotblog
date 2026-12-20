@@ -109,6 +109,7 @@
                   <option value="KeyActivated">KeyActivated</option>
                   <option value="KeySecretRevealed">KeySecretRevealed</option>
                   <option value="KeyDeleted">KeyDeleted</option>
+                  <option value="KeyMetadataUpdated">KeyMetadataUpdated</option>
                   <option value="KeyScopesUpdated">KeyScopesUpdated</option>
                   <option value="AuthFailed">AuthFailed</option>
                   <option value="ScopeDenied">ScopeDenied</option>
@@ -247,6 +248,29 @@
         <div class="modal-actions">
           <button id="delete-cancel-btn" class="btn secondary" type="button">取消</button>
           <button class="btn danger" data-testid="delete-confirm-btn" type="submit">確認刪除</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 編輯 Key 使用對象與聯繫方式 Modal -->
+  <div id="edit-key-modal" class="modal hidden" data-testid="edit-key-modal">
+    <div class="modal-content">
+      <h3>編輯 Key 資訊</h3>
+      <p class="muted">目標 Key：<code id="edit-key-id"></code></p>
+      <p id="edit-key-error" class="error hidden" data-testid="edit-key-error" style="margin: 0 0 12px;"></p>
+      <form id="edit-key-form">
+        <div class="field">
+          <label for="edit-key-owner">使用對象（給誰用）</label>
+          <input id="edit-key-owner" data-testid="edit-key-owner" type="text" maxlength="128" placeholder="如 結帳服務 / 合作夥伴 A" />
+        </div>
+        <div class="field">
+          <label for="edit-key-contact">聯繫方式</label>
+          <input id="edit-key-contact" data-testid="edit-key-contact" type="text" maxlength="256" placeholder="如 ops@example.com / #channel / 分機" />
+        </div>
+        <div class="modal-actions">
+          <button id="edit-key-cancel-btn" class="btn secondary" type="button">取消</button>
+          <button class="btn primary" data-testid="edit-key-confirm-btn" type="submit">儲存變更</button>
         </div>
       </form>
     </div>
@@ -552,6 +576,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=19"></script>
+  <script src="/app.js?v=20"></script>
 </body>
 </html>
