@@ -18,12 +18,16 @@ public static class AdminKeyEndpoints
         string Algorithm,
         Guid[]? ScopeIds,
         string? PublicKeyPem = null,
-        DateTimeOffset? ExpiresAt = null);
+        DateTimeOffset? ExpiresAt = null,
+        string? Owner = null,
+        string? Contact = null);
 
     public sealed record RotateKeyRequest(
         int GracePeriodSeconds = 86400,
         string? PublicKeyPem = null,
-        Guid[]? ScopeIds = null);
+        Guid[]? ScopeIds = null,
+        string? Owner = null,
+        string? Contact = null);
 
     public sealed record RevokeKeyRequest(string? Reason);
     public sealed record UpdateKeyScopesRequest(Guid[] ScopeIds);
@@ -49,6 +53,8 @@ public static class AdminKeyEndpoints
                     k.SecretHint,
                     hasPublicKey = k.PublicKeyPem != null,
                     k.Status,
+                    k.Owner,
+                    k.Contact,
                     k.ExpiresAt,
                     k.ReplacedByKeyId,
                     k.RevokedAt,
@@ -105,7 +111,9 @@ public static class AdminKeyEndpoints
                 req.ExpiresAt,
                 scopeIds,
                 secretProtector,
-                now);
+                now,
+                req.Owner,
+                req.Contact);
 
             if (validationError is not null)
             {
@@ -115,7 +123,7 @@ public static class AdminKeyEndpoints
             db.ApiKeys.Add(apiKey!);
             AuditLogger.Add(db, timeProvider, "KeyIssued", "ApiKey", apiKey!.KeyId,
                 user.Identity?.Name ?? "admin",
-                new { apiKey.SystemId, apiKey.Algorithm, scopeCount = scopeIds.Length });
+                new { apiKey.SystemId, apiKey.Algorithm, apiKey.Owner, apiKey.Contact, scopeCount = scopeIds.Length });
 
             await db.SaveChangesAsync(ct);
 
@@ -126,6 +134,8 @@ public static class AdminKeyEndpoints
                 apiKey.Algorithm,
                 apiKey.SecretHint,
                 apiKey.Status,
+                apiKey.Owner,
+                apiKey.Contact,
                 apiKey.ExpiresAt,
                 apiKey.CreatedAt,
                 secret = oneTimeSecret,
@@ -174,7 +184,9 @@ public static class AdminKeyEndpoints
                 null,
                 scopeIds,
                 secretProtector,
-                now);
+                now,
+                req.Owner ?? oldKey.Owner,
+                req.Contact ?? oldKey.Contact);
 
             if (validationError is not null)
             {
@@ -215,6 +227,8 @@ public static class AdminKeyEndpoints
                 newKey.Algorithm,
                 newKey.SecretHint,
                 newKey.Status,
+                newKey.Owner,
+                newKey.Contact,
                 newKey.CreatedAt,
                 secret = oneTimeSecret,
                 privateKeyPem = oneTimePrivatePem,
@@ -494,7 +508,9 @@ public static class AdminKeyEndpoints
         DateTimeOffset? expiresAt,
         Guid[] scopeIds,
         ISecretProtector secretProtector,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        string? owner = null,
+        string? contact = null)
     {
         var keyId = $"ak_live_{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8))}";
         string? encryptedSecret = null;
@@ -537,6 +553,8 @@ public static class AdminKeyEndpoints
             SecretHint = secretHint,
             PublicKeyPem = publicKeyPem,
             Status = ApiKeyStatuses.Active,
+            Owner = string.IsNullOrWhiteSpace(owner) ? null : owner.Trim(),
+            Contact = string.IsNullOrWhiteSpace(contact) ? null : contact.Trim(),
             ExpiresAt = expiresAt,
             CreatedAt = now,
             ApiKeyScopes = scopeIds.Select(sid => new ApiKeyScope

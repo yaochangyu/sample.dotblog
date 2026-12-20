@@ -35,6 +35,8 @@ public class CredsDbContext(DbContextOptions<CredsDbContext> options) : DbContex
             entity.Property(x => x.Algorithm).HasMaxLength(32).IsRequired();
             entity.Property(x => x.SecretHint).HasMaxLength(16);
             entity.Property(x => x.Status).HasMaxLength(24).IsRequired();
+            entity.Property(x => x.Owner).HasMaxLength(128);
+            entity.Property(x => x.Contact).HasMaxLength(256);
             entity.Property(x => x.ReplacedByKeyId).HasMaxLength(64);
             entity.Property(x => x.RevokeReason).HasMaxLength(256);
             entity.HasIndex(x => x.KeyId).IsUnique();

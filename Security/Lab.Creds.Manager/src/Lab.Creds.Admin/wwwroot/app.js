@@ -558,6 +558,9 @@ function openKeyModal(rotateTarget = null) {
   }
   document.getElementById('issue-key-submit-btn').textContent = isRotate ? '確認重發' : '頒發 Key';
 
+  document.getElementById('key-owner').value = isRotate ? (rotateTarget.owner || '') : '';
+  document.getElementById('key-contact').value = isRotate ? (rotateTarget.contact || '') : '';
+
   const algSelect = document.getElementById('key-algorithm');
   algSelect.value = isRotate ? rotateTarget.algorithm : 'HMAC-SHA256';
   algSelect.disabled = isRotate;
@@ -599,6 +602,8 @@ document.getElementById('issue-key-form').addEventListener('submit', async (e) =
   if (!state.selectedSystemId) return;
 
   const algorithm = document.getElementById('key-algorithm').value;
+  const owner = document.getElementById('key-owner').value.trim() || null;
+  const contact = document.getElementById('key-contact').value.trim() || null;
   const isUpload = algorithm !== 'HMAC-SHA256'
     && document.querySelector('input[name="asym-source"]:checked').value === 'upload';
   const publicKeyPem = isUpload
@@ -611,13 +616,13 @@ document.getElementById('issue-key-form').addEventListener('submit', async (e) =
     const gracePeriodSeconds = parseInt(document.getElementById('rotate-grace-seconds').value, 10) || 0;
     result = await api(`/api/admin/keys/${state.rotateKeyId}/rotate`, {
       method: 'POST',
-      body: JSON.stringify({ gracePeriodSeconds, publicKeyPem, scopeIds })
+      body: JSON.stringify({ gracePeriodSeconds, publicKeyPem, scopeIds, owner, contact })
     });
     state.rotateKeyId = null;
   } else {
     result = await api(`/api/admin/systems/${state.selectedSystemId}/keys`, {
       method: 'POST',
-      body: JSON.stringify({ algorithm, scopeIds, publicKeyPem })
+      body: JSON.stringify({ algorithm, scopeIds, publicKeyPem, owner, contact })
     });
   }
 
@@ -657,6 +662,7 @@ function renderKeys() {
         <span class="badge ${k.status}" data-testid="key-status">${escapeHtml(k.status)}</span>
       </div>
       <div class="muted">演算法: ${escapeHtml(k.algorithm)} · 憑證: <span data-testid="key-hint">${escapeHtml(hintText)}</span></div>
+      ${(k.owner || k.contact) ? `<div class="muted" data-testid="key-owner-contact">${k.owner ? `使用對象: ${escapeHtml(k.owner)}` : ''}${k.owner && k.contact ? ' · ' : ''}${k.contact ? `聯繫方式: ${escapeHtml(k.contact)}` : ''}</div>` : ''}
       <div class="field" style="margin-top: 8px; margin-bottom: 4px;">
         <div class="row-between">
           <span class="muted">Scopes：</span>

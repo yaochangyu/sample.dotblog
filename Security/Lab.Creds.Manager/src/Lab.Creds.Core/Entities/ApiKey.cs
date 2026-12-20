@@ -40,6 +40,8 @@ public class ApiKey
     public string? SecretHint { get; set; }
     public string? PublicKeyPem { get; set; }
     public string Status { get; set; } = ApiKeyStatuses.Active;
+    public string? Owner { get; set; }
+    public string? Contact { get; set; }
     public DateTimeOffset? ExpiresAt { get; set; }
     public string? ReplacedByKeyId { get; set; }
     public DateTimeOffset? RevokedAt { get; set; }

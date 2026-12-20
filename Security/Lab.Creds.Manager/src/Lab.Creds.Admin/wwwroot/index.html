@@ -407,6 +407,14 @@
       <p id="issue-key-target-system" class="muted" data-testid="issue-key-target-system" style="margin: -4px 0 12px;"></p>
       <form id="issue-key-form">
         <div class="field">
+          <label for="key-owner">使用對象（給誰用）</label>
+          <input id="key-owner" data-testid="key-owner" type="text" maxlength="128" placeholder="如 結帳服務 / 合作夥伴 A" />
+        </div>
+        <div class="field">
+          <label for="key-contact">聯繫方式</label>
+          <input id="key-contact" data-testid="key-contact" type="text" maxlength="256" placeholder="如 ops@example.com / #channel / 分機" />
+        </div>
+        <div class="field">
           <label for="key-algorithm">簽章演算法</label>
           <select id="key-algorithm" data-testid="key-algorithm">
             <option value="HMAC-SHA256">HMAC-SHA256（對稱式）</option>
@@ -544,6 +552,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=18"></script>
+  <script src="/app.js?v=19"></script>
 </body>
 </html>
