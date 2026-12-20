@@ -106,7 +106,7 @@ namespace Lab.Signature.WebApi.Tests.Features
         
         private static global::Reqnroll.Formatters.RuntimeSupport.FeatureLevelCucumberMessages InitializeCucumberMessages()
         {
-            return new global::Reqnroll.Formatters.RuntimeSupport.FeatureLevelCucumberMessages("Features/SignatureProtection.feature.ndjson", 21);
+            return new global::Reqnroll.Formatters.RuntimeSupport.FeatureLevelCucumberMessages("Features/SignatureProtection.feature.ndjson", 25);
         }
         
         async global::System.Threading.Tasks.Task global::Xunit.IAsyncLifetime.InitializeAsync()
@@ -738,6 +738,205 @@ namespace Lab.Signature.WebApi.Tests.Features
 #line hidden
 #line 139
     await testRunner.AndAsync("回應內容不應該包含任何 HMAC 中間計算值", ((string)(null)), ((global::Reqnroll.Table)(null)), "而且");
+#line hidden
+            }
+            await this.ScenarioCleanupAsync();
+        }
+        
+        [global::Xunit.SkippableFactAttribute(DisplayName="持有 orders:read 的 ApiKey 可以查詢訂單清單與明細，但不能建立訂單")]
+        [global::Xunit.TraitAttribute("FeatureTitle", "簽章保護 API 端點")]
+        [global::Xunit.TraitAttribute("Description", "持有 orders:read 的 ApiKey 可以查詢訂單清單與明細，但不能建立訂單")]
+        public async global::System.Threading.Tasks.Task 持有OrdersRead的ApiKey可以查詢訂單清單與明細但不能建立訂單()
+        {
+            string[] tagsOfScenario = ((string[])(null));
+            global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
+            string pickleIndex = "19";
+            global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("持有 orders:read 的 ApiKey 可以查詢訂單清單與明細，但不能建立訂單", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
+            string[] tagsOfRule = ((string[])(null));
+            global::Reqnroll.RuleInfo ruleInfo = null;
+#line 141
+  this.ScenarioInitialize(scenarioInfo, ruleInfo);
+#line hidden
+            if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
+            {
+                await testRunner.SkipScenarioAsync();
+            }
+            else
+            {
+                await this.ScenarioStartAsync();
+#line 142
+    await testRunner.GivenAsync("我已經在系統中註冊了一個只有 Scopes \"orders:read\" 的 ApiKey", ((string)(null)), ((global::Reqnroll.Table)(null)), "假設");
+#line hidden
+#line 143
+    await testRunner.WhenAsync("我送出 GET /api/protected/orders 請求", ((string)(null)), ((global::Reqnroll.Table)(null)), "當");
+#line hidden
+#line 144
+    await testRunner.ThenAsync("回應狀態碼應該是 200", ((string)(null)), ((global::Reqnroll.Table)(null)), "那麼");
+#line hidden
+#line 145
+    await testRunner.WhenAsync("我送出 GET /api/protected/orders/{id} 請求", ((string)(null)), ((global::Reqnroll.Table)(null)), "當");
+#line hidden
+#line 146
+    await testRunner.ThenAsync("回應狀態碼應該是 200", ((string)(null)), ((global::Reqnroll.Table)(null)), "那麼");
+#line hidden
+#line 147
+    await testRunner.GivenAsync("Body 是:", "{\"productName\":\"Gadget\",\"amount\":250}", ((global::Reqnroll.Table)(null)), "假設");
+#line hidden
+#line 151
+    await testRunner.WhenAsync("我送出 POST /api/protected/orders 請求", ((string)(null)), ((global::Reqnroll.Table)(null)), "當");
+#line hidden
+#line 152
+    await testRunner.ThenAsync("回應狀態碼應該是 403", ((string)(null)), ((global::Reqnroll.Table)(null)), "那麼");
+#line hidden
+#line 153
+    await testRunner.AndAsync("回應內容應該包含 reason \"InsufficientScope\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "而且");
+#line hidden
+            }
+            await this.ScenarioCleanupAsync();
+        }
+        
+        [global::Xunit.SkippableFactAttribute(DisplayName="持有 orders:write 的 ApiKey 可以建立與修改訂單，但不能取消或退款")]
+        [global::Xunit.TraitAttribute("FeatureTitle", "簽章保護 API 端點")]
+        [global::Xunit.TraitAttribute("Description", "持有 orders:write 的 ApiKey 可以建立與修改訂單，但不能取消或退款")]
+        public async global::System.Threading.Tasks.Task 持有OrdersWrite的ApiKey可以建立與修改訂單但不能取消或退款()
+        {
+            string[] tagsOfScenario = ((string[])(null));
+            global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
+            string pickleIndex = "20";
+            global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("持有 orders:write 的 ApiKey 可以建立與修改訂單，但不能取消或退款", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
+            string[] tagsOfRule = ((string[])(null));
+            global::Reqnroll.RuleInfo ruleInfo = null;
+#line 155
+  this.ScenarioInitialize(scenarioInfo, ruleInfo);
+#line hidden
+            if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
+            {
+                await testRunner.SkipScenarioAsync();
+            }
+            else
+            {
+                await this.ScenarioStartAsync();
+#line 156
+    await testRunner.GivenAsync("我已經在系統中註冊了一個只有 Scopes \"orders:write\" 的 ApiKey", ((string)(null)), ((global::Reqnroll.Table)(null)), "假設");
+#line hidden
+#line 157
+    await testRunner.AndAsync("Body 是:", "{\"productName\":\"Gadget\",\"amount\":250}", ((global::Reqnroll.Table)(null)), "而且");
+#line hidden
+#line 161
+    await testRunner.WhenAsync("我送出 POST /api/protected/orders 請求", ((string)(null)), ((global::Reqnroll.Table)(null)), "當");
+#line hidden
+#line 162
+    await testRunner.ThenAsync("回應狀態碼應該是 200", ((string)(null)), ((global::Reqnroll.Table)(null)), "那麼");
+#line hidden
+#line 163
+    await testRunner.WhenAsync("我送出 PUT /api/protected/orders/{id} 請求", ((string)(null)), ((global::Reqnroll.Table)(null)), "當");
+#line hidden
+#line 164
+    await testRunner.ThenAsync("回應狀態碼應該是 200", ((string)(null)), ((global::Reqnroll.Table)(null)), "那麼");
+#line hidden
+#line 165
+    await testRunner.WhenAsync("我送出 POST /api/protected/orders/{id}/cancel 請求", ((string)(null)), ((global::Reqnroll.Table)(null)), "當");
+#line hidden
+#line 166
+    await testRunner.ThenAsync("回應狀態碼應該是 403", ((string)(null)), ((global::Reqnroll.Table)(null)), "那麼");
+#line hidden
+#line 167
+    await testRunner.AndAsync("回應內容應該包含 reason \"InsufficientScope\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "而且");
+#line hidden
+#line 168
+    await testRunner.WhenAsync("我送出 POST /api/protected/orders/{id}/refund 請求", ((string)(null)), ((global::Reqnroll.Table)(null)), "當");
+#line hidden
+#line 169
+    await testRunner.ThenAsync("回應狀態碼應該是 403", ((string)(null)), ((global::Reqnroll.Table)(null)), "那麼");
+#line hidden
+#line 170
+    await testRunner.AndAsync("回應內容應該包含 reason \"InsufficientScope\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "而且");
+#line hidden
+            }
+            await this.ScenarioCleanupAsync();
+        }
+        
+        [global::Xunit.SkippableFactAttribute(DisplayName="持有 orders:cancel 的 ApiKey 可以取消訂單，但不能退款")]
+        [global::Xunit.TraitAttribute("FeatureTitle", "簽章保護 API 端點")]
+        [global::Xunit.TraitAttribute("Description", "持有 orders:cancel 的 ApiKey 可以取消訂單，但不能退款")]
+        public async global::System.Threading.Tasks.Task 持有OrdersCancel的ApiKey可以取消訂單但不能退款()
+        {
+            string[] tagsOfScenario = ((string[])(null));
+            global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
+            string pickleIndex = "21";
+            global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("持有 orders:cancel 的 ApiKey 可以取消訂單，但不能退款", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
+            string[] tagsOfRule = ((string[])(null));
+            global::Reqnroll.RuleInfo ruleInfo = null;
+#line 172
+  this.ScenarioInitialize(scenarioInfo, ruleInfo);
+#line hidden
+            if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
+            {
+                await testRunner.SkipScenarioAsync();
+            }
+            else
+            {
+                await this.ScenarioStartAsync();
+#line 173
+    await testRunner.GivenAsync("我已經在系統中註冊了一個只有 Scopes \"orders:cancel\" 的 ApiKey", ((string)(null)), ((global::Reqnroll.Table)(null)), "假設");
+#line hidden
+#line 174
+    await testRunner.AndAsync("Body 是:", "{\"reason\":\"Customer request\"}", ((global::Reqnroll.Table)(null)), "而且");
+#line hidden
+#line 178
+    await testRunner.WhenAsync("我送出 POST /api/protected/orders/{id}/cancel 請求", ((string)(null)), ((global::Reqnroll.Table)(null)), "當");
+#line hidden
+#line 179
+    await testRunner.ThenAsync("回應狀態碼應該是 200", ((string)(null)), ((global::Reqnroll.Table)(null)), "那麼");
+#line hidden
+#line 180
+    await testRunner.GivenAsync("Body 是:", "{\"amount\":100,\"reason\":\"Damaged\"}", ((global::Reqnroll.Table)(null)), "假設");
+#line hidden
+#line 184
+    await testRunner.WhenAsync("我送出 POST /api/protected/orders/{id}/refund 請求", ((string)(null)), ((global::Reqnroll.Table)(null)), "當");
+#line hidden
+#line 185
+    await testRunner.ThenAsync("回應狀態碼應該是 403", ((string)(null)), ((global::Reqnroll.Table)(null)), "那麼");
+#line hidden
+#line 186
+    await testRunner.AndAsync("回應內容應該包含 reason \"InsufficientScope\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "而且");
+#line hidden
+            }
+            await this.ScenarioCleanupAsync();
+        }
+        
+        [global::Xunit.SkippableFactAttribute(DisplayName="持有 orders:refund 的 ApiKey 可以申請退款")]
+        [global::Xunit.TraitAttribute("FeatureTitle", "簽章保護 API 端點")]
+        [global::Xunit.TraitAttribute("Description", "持有 orders:refund 的 ApiKey 可以申請退款")]
+        public async global::System.Threading.Tasks.Task 持有OrdersRefund的ApiKey可以申請退款()
+        {
+            string[] tagsOfScenario = ((string[])(null));
+            global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
+            string pickleIndex = "22";
+            global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("持有 orders:refund 的 ApiKey 可以申請退款", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
+            string[] tagsOfRule = ((string[])(null));
+            global::Reqnroll.RuleInfo ruleInfo = null;
+#line 188
+  this.ScenarioInitialize(scenarioInfo, ruleInfo);
+#line hidden
+            if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
+            {
+                await testRunner.SkipScenarioAsync();
+            }
+            else
+            {
+                await this.ScenarioStartAsync();
+#line 189
+    await testRunner.GivenAsync("我已經在系統中註冊了一個只有 Scopes \"orders:refund\" 的 ApiKey", ((string)(null)), ((global::Reqnroll.Table)(null)), "假設");
+#line hidden
+#line 190
+    await testRunner.AndAsync("Body 是:", "{\"amount\":100,\"reason\":\"Damaged\"}", ((global::Reqnroll.Table)(null)), "而且");
+#line hidden
+#line 194
+    await testRunner.WhenAsync("我送出 POST /api/protected/orders/{id}/refund 請求", ((string)(null)), ((global::Reqnroll.Table)(null)), "當");
+#line hidden
+#line 195
+    await testRunner.ThenAsync("回應狀態碼應該是 200", ((string)(null)), ((global::Reqnroll.Table)(null)), "那麼");
 #line hidden
             }
             await this.ScenarioCleanupAsync();

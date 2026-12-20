@@ -24,13 +24,21 @@ public class SignatureProtectionSteps
     [Given(@"我已經在系統中註冊了一個新的 ApiKey")]
     public async Task GivenIHaveRegisteredANewApiKey()
     {
-        (_context.ApiKey, _context.Secret) = await RegisterNewApiKeyClientAsync();
+        (_context.ApiKey, _context.Secret) = await RegisterNewApiKeyClientAsync(OrderScopes.All);
+    }
+
+    [Given(@"我已經在系統中註冊了一個只有 Scopes ""(.*)"" 的 ApiKey")]
+    public async Task GivenIHaveRegisteredANewApiKeyWithScopes(string scopesCsv)
+    {
+        var scopes = scopesCsv
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        (_context.ApiKey, _context.Secret) = await RegisterNewApiKeyClientAsync(scopes);
     }
 
     [Given(@"我已經在系統中額外註冊了另一個 ApiKey")]
     public async Task GivenIHaveRegisteredAnotherApiKey()
     {
-        (_context.SecondaryApiKey, _context.SecondarySecret) = await RegisterNewApiKeyClientAsync();
+        (_context.SecondaryApiKey, _context.SecondarySecret) = await RegisterNewApiKeyClientAsync(OrderScopes.All);
     }
 
     [Given(@"我使用一個從未註冊過的 ApiKey")]
@@ -97,11 +105,23 @@ public class SignatureProtectionSteps
 
     // ---------- When ----------
 
+    [When(@"^我送出 GET /api/protected/orders 請求$")]
+    public Task WhenISendGetListRequest() => SendRequestAsync("GET", "/api/protected/orders");
+
     [When(@"^我送出 GET /api/protected/orders/\{id\} 請求$")]
     public Task WhenISendGetRequest() => SendRequestAsync("GET", "/api/protected/orders/1");
 
     [When(@"^我送出 POST /api/protected/orders 請求$")]
     public Task WhenISendPostRequest() => SendRequestAsync("POST", "/api/protected/orders");
+
+    [When(@"^我送出 PUT /api/protected/orders/\{id\} 請求$")]
+    public Task WhenISendPutRequest() => SendRequestAsync("PUT", "/api/protected/orders/1");
+
+    [When(@"^我送出 POST /api/protected/orders/\{id\}/cancel 請求$")]
+    public Task WhenISendCancelRequest() => SendRequestAsync("POST", "/api/protected/orders/1/cancel");
+
+    [When(@"^我送出 POST /api/protected/orders/\{id\}/refund 請求$")]
+    public Task WhenISendRefundRequest() => SendRequestAsync("POST", "/api/protected/orders/1/refund");
 
     [When(@"我沿用上一次的 Timestamp 與 Nonce 重新送出相同請求")]
     public Task WhenIResendSameRequest() => SendRequestAsync(
@@ -202,7 +222,7 @@ public class SignatureProtectionSteps
 
     // ---------- Helpers ----------
 
-    private static async Task<(string ApiKey, string Secret)> RegisterNewApiKeyClientAsync()
+    private static async Task<(string ApiKey, string Secret)> RegisterNewApiKeyClientAsync(string[] scopes)
     {
         var apiKey = $"bdd-{Guid.NewGuid():N}";
         var secret = $"bdd-secret-{Guid.NewGuid():N}";
@@ -214,6 +234,7 @@ public class SignatureProtectionSteps
             ApiKey = apiKey,
             Secret = secret,
             ClientName = "BDD Test Client",
+            Scopes = scopes,
             CreatedAt = DateTimeOffset.UtcNow
         });
         await dbContext.SaveChangesAsync();
@@ -251,7 +272,8 @@ public class SignatureProtectionSteps
             timestamp = _context.TimestampOverride ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
             nonce = _context.NonceOverride ?? Guid.NewGuid().ToString("N");
 
-            var bodyHashHex = SignatureTestHelper.ComputeSha256Hex(method == "POST" ? bodyToSign : string.Empty);
+            var hasBody = method is "POST" or "PUT" or "PATCH";
+            var bodyHashHex = SignatureTestHelper.ComputeSha256Hex(hasBody ? bodyToSign : string.Empty);
             canonicalString = SignatureTestHelper.BuildCanonicalString(method, basePath, timestamp, nonce, apiKey, bodyHashHex);
             signature = SignatureTestHelper.ComputeHmacSha256Hex(canonicalString, secret);
 
@@ -289,7 +311,7 @@ public class SignatureProtectionSteps
             request.Headers.Add("X-Signature", signature);
         }
 
-        if (method == "POST")
+        if (method is "POST" or "PUT" or "PATCH")
         {
             request.Content = new StringContent(bodyToSend, Encoding.UTF8, "application/json");
         }

@@ -33,3 +33,15 @@
     假設 系統執行在非 Development 環境
     當 我送出 POST /api/admin/clients 請求，ClientName 為 "Partner Epsilon"
     那麼 Admin 回應狀態碼應該是 404
+
+  場景: 管理員核發新 Key 時可以指定 Scopes
+    假設 我帶正確的 X-Admin-Key
+    當 我送出 POST /api/admin/clients 請求，ClientName 為 "Partner Scoped"，Scopes 為 "orders:read,orders:write"
+    那麼 Admin 回應狀態碼應該是 200
+    而且 回應內容應該包含 scope "orders:read"
+    而且 回應內容應該包含 scope "orders:write"
+
+  場景: 管理員核發新 Key 時帶入不支援的 Scope 應該回 400
+    假設 我帶正確的 X-Admin-Key
+    當 我送出 POST /api/admin/clients 請求，ClientName 為 "Partner Invalid"，Scopes 為 "orders:read,orders:delete"
+    那麼 Admin 回應狀態碼應該是 400

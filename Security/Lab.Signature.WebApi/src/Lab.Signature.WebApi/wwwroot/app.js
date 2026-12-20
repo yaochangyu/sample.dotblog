@@ -17,8 +17,12 @@ const DEMO_CREDENTIALS = {
   3: { apiKey: "demo-api-key-003", secret: "demo-secret-003-please-change" },
 };
 
-const GET_PATH = "/api/protected/orders/1";
-const POST_PATH = "/api/protected/orders";
+const DEFAULT_BODIES = {
+  "POST /api/protected/orders": '{"productName":"Demo Product","amount":100}',
+  "PUT /api/protected/orders/1": '{"productName":"Updated Product","amount":200}',
+  "POST /api/protected/orders/1/cancel": '{"reason":"Customer changed mind"}',
+  "POST /api/protected/orders/1/refund": '{"amount":100,"reason":"Damaged item"}',
+};
 
 /** 記住上一次「正常請求」的完整資訊，供攻擊模擬按鈕沿用。 */
 let lastRequest = null;
@@ -53,11 +57,15 @@ async function hmacSha256Hex(secret, canonicalString) {
   return bytesToHex(signatureBuffer);
 }
 
+function hasRequestBody(method) {
+  return method === "POST" || method === "PUT" || method === "PATCH";
+}
+
 /** 組出完整簽章 Header 需要的所有欄位（不含 apiKey/secret，呼叫端自帶）。 */
 async function buildSignedRequest({ method, path, bodyText, apiKey, secret, timestampOverride, nonceOverride }) {
   const timestamp = timestampOverride ?? Math.floor(Date.now() / 1000).toString();
   const nonce = nonceOverride ?? crypto.randomUUID();
-  const bodyHashHex = await sha256Hex(method === "POST" ? bodyText : "");
+  const bodyHashHex = await sha256Hex(hasRequestBody(method) ? bodyText : "");
   const canonicalString = buildCanonicalString(method, path, timestamp, nonce, apiKey, bodyHashHex);
   const signature = await hmacSha256Hex(secret, canonicalString);
 
@@ -75,7 +83,7 @@ async function sendRequest(requestInfo) {
   };
 
   const fetchOptions = { method, headers };
-  if (method === "POST") {
+  if (hasRequestBody(method)) {
     headers["Content-Type"] = "application/json";
     fetchOptions.body = bodyText;
   }
@@ -95,21 +103,23 @@ function renderResult(status, bodyText) {
   const resultEl = document.getElementById("result");
   resultEl.textContent = `HTTP ${status}\n\n${bodyText}`;
   resultEl.classList.remove("status-2xx", "status-401");
-  resultEl.classList.add(status === 401 ? "status-401" : "status-2xx");
+  resultEl.classList.add(status >= 400 || status === 0 ? "status-401" : "status-2xx");
 }
 
 function getFormValues() {
+  const endpointValue = document.getElementById("endpoint").value;
+  const [method, path] = endpointValue.split(" ", 2);
   return {
     apiKey: document.getElementById("apiKey").value.trim(),
     secret: document.getElementById("secret").value.trim(),
-    method: document.getElementById("method").value,
+    method,
+    path,
     bodyText: document.getElementById("body").value,
   };
 }
 
 async function handleSubmit() {
-  const { apiKey, secret, method, bodyText } = getFormValues();
-  const path = method === "GET" ? GET_PATH : POST_PATH;
+  const { apiKey, secret, method, path, bodyText } = getFormValues();
 
   const requestInfo = await buildSignedRequest({ method, path, bodyText, apiKey, secret });
   lastRequest = { ...requestInfo, secret };
@@ -128,7 +138,6 @@ async function handleAttackTamperBody() {
   const tamperedRequest = {
     ...lastRequest,
     bodyText: JSON.stringify({ productName: "被竄改的商品", amount: 999999 }),
-    // 簽章刻意不重新計算，沿用上一次（針對原始 Body 算出的）簽章
   };
 
   const { status, bodyText } = await sendRequest(tamperedRequest);
@@ -148,8 +157,7 @@ async function handleAttackReplayNonce() {
 
 /** 攻擊 3：使用 6 分鐘前的 Timestamp（超出 ±5 分鐘視窗），但簽章對該過期 timestamp 是正確的。 */
 async function handleAttackExpiredTimestamp() {
-  const { apiKey, secret, method, bodyText } = getFormValues();
-  const path = method === "GET" ? GET_PATH : POST_PATH;
+  const { apiKey, secret, method, path, bodyText } = getFormValues();
   const expiredTimestamp = (Math.floor(Date.now() / 1000) - 6 * 60).toString();
 
   const requestInfo = await buildSignedRequest({
@@ -171,6 +179,12 @@ function fillDemoCredentials(demoIndex) {
   document.getElementById("secret").value = demo.secret;
 }
 
+document.getElementById("endpoint").addEventListener("change", (e) => {
+  const defaultBody = DEFAULT_BODIES[e.target.value];
+  if (defaultBody) {
+    document.getElementById("body").value = defaultBody;
+  }
+});
 document.getElementById("submitBtn").addEventListener("click", () => {
   handleSubmit().catch((err) => renderResult(0, `發生錯誤：${err.message}`));
 });

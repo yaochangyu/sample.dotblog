@@ -50,8 +50,16 @@ public class AdminKeyIssuanceSteps
 
     // ---------- When ----------
 
-    [When(@"^我送出 POST /api/admin/clients 請求，ClientName 為 ""(.*)""$")]
+    [When(@"^我送出 POST /api/admin/clients 請求，ClientName 為 ""([^""]+)""$")]
     public Task WhenISendCreateClientRequest(string clientName) => SendCreateClientRequestAsync(clientName);
+
+    [When(@"^我送出 POST /api/admin/clients 請求，ClientName 為 ""([^""]+)""，Scopes 為 ""([^""]+)""$")]
+    public Task WhenISendCreateClientWithScopesRequest(string clientName, string scopesCsv)
+    {
+        var scopes = scopesCsv
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return SendCreateClientRequestAsync(clientName, scopes);
+    }
 
     [When(@"^我送出 GET /api/admin/clients 請求$")]
     public async Task WhenISendListClientsRequest()
@@ -97,15 +105,23 @@ public class AdminKeyIssuanceSteps
         Assert.DoesNotContain("\"secret\":", _context.LastResponseBody);
     }
 
+    [Then(@"回應內容應該包含 scope ""(.*)""")]
+    public void ThenResponseShouldContainScope(string scope)
+    {
+        Assert.Contains($"\"{scope}\"", _context.LastResponseBody);
+    }
+
     // ---------- Helpers ----------
 
-    private async Task SendCreateClientRequestAsync(string clientName)
+    private async Task SendCreateClientRequestAsync(string clientName, string[]? scopes = null)
     {
         var client = CreateHttpClient();
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/admin/clients");
         AddAdminKeyHeader(request);
-        request.Content = new StringContent(
-            $$"""{"clientName":"{{clientName}}"}""", Encoding.UTF8, "application/json");
+        var jsonBody = scopes is null
+            ? $$"""{"clientName":"{{clientName}}"}"""
+            : System.Text.Json.JsonSerializer.Serialize(new { clientName, scopes });
+        request.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
 
         var response = await client.SendAsync(request);
         _context.LastResponse = response;

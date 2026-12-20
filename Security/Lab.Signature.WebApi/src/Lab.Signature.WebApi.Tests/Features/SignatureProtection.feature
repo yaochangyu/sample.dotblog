@@ -137,3 +137,59 @@
     而且 回應內容應該包含 reason "SignatureMismatch"
     而且 回應內容不應該包含 Secret 字串
     而且 回應內容不應該包含任何 HMAC 中間計算值
+
+  場景: 持有 orders:read 的 ApiKey 可以查詢訂單清單與明細，但不能建立訂單
+    假設 我已經在系統中註冊了一個只有 Scopes "orders:read" 的 ApiKey
+    當 我送出 GET /api/protected/orders 請求
+    那麼 回應狀態碼應該是 200
+    當 我送出 GET /api/protected/orders/{id} 請求
+    那麼 回應狀態碼應該是 200
+    假設 Body 是:
+      """
+      {"productName":"Gadget","amount":250}
+      """
+    當 我送出 POST /api/protected/orders 請求
+    那麼 回應狀態碼應該是 403
+    而且 回應內容應該包含 reason "InsufficientScope"
+
+  場景: 持有 orders:write 的 ApiKey 可以建立與修改訂單，但不能取消或退款
+    假設 我已經在系統中註冊了一個只有 Scopes "orders:write" 的 ApiKey
+    而且 Body 是:
+      """
+      {"productName":"Gadget","amount":250}
+      """
+    當 我送出 POST /api/protected/orders 請求
+    那麼 回應狀態碼應該是 200
+    當 我送出 PUT /api/protected/orders/{id} 請求
+    那麼 回應狀態碼應該是 200
+    當 我送出 POST /api/protected/orders/{id}/cancel 請求
+    那麼 回應狀態碼應該是 403
+    而且 回應內容應該包含 reason "InsufficientScope"
+    當 我送出 POST /api/protected/orders/{id}/refund 請求
+    那麼 回應狀態碼應該是 403
+    而且 回應內容應該包含 reason "InsufficientScope"
+
+  場景: 持有 orders:cancel 的 ApiKey 可以取消訂單，但不能退款
+    假設 我已經在系統中註冊了一個只有 Scopes "orders:cancel" 的 ApiKey
+    而且 Body 是:
+      """
+      {"reason":"Customer request"}
+      """
+    當 我送出 POST /api/protected/orders/{id}/cancel 請求
+    那麼 回應狀態碼應該是 200
+    假設 Body 是:
+      """
+      {"amount":100,"reason":"Damaged"}
+      """
+    當 我送出 POST /api/protected/orders/{id}/refund 請求
+    那麼 回應狀態碼應該是 403
+    而且 回應內容應該包含 reason "InsufficientScope"
+
+  場景: 持有 orders:refund 的 ApiKey 可以申請退款
+    假設 我已經在系統中註冊了一個只有 Scopes "orders:refund" 的 ApiKey
+    而且 Body 是:
+      """
+      {"amount":100,"reason":"Damaged"}
+      """
+    當 我送出 POST /api/protected/orders/{id}/refund 請求
+    那麼 回應狀態碼應該是 200

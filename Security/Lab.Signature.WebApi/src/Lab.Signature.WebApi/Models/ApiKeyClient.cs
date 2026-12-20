@@ -13,5 +13,7 @@ public class ApiKeyClient
 
     public string ClientName { get; set; } = string.Empty;
 
+    public string[] Scopes { get; set; } = [];
+
     public DateTimeOffset CreatedAt { get; set; }
 }

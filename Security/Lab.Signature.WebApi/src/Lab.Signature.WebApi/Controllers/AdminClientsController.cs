@@ -44,6 +44,20 @@ public class AdminClientsController : ControllerBase
         [FromBody] CreateAdminClientRequest request,
         CancellationToken cancellationToken)
     {
+        var scopes = request.Scopes is { Length: > 0 }
+            ? request.Scopes.Distinct(StringComparer.Ordinal).ToArray()
+            : [];
+
+        var invalidScopes = scopes.Except(OrderScopes.All, StringComparer.Ordinal).ToArray();
+        if (invalidScopes.Length > 0)
+        {
+            return BadRequest(new
+            {
+                message = $"包含不支援的 Scope：{string.Join(", ", invalidScopes)}",
+                allowedScopes = OrderScopes.All
+            });
+        }
+
         for (var attempt = 1; attempt <= MaxCreateAttempts; attempt++)
         {
             var client = new ApiKeyClient
@@ -51,6 +65,7 @@ public class AdminClientsController : ControllerBase
                 ApiKey = _apiKeyGenerator.GenerateApiKey(),
                 Secret = _apiKeyGenerator.GenerateSecret(),
                 ClientName = request.ClientName,
+                Scopes = scopes,
                 CreatedAt = _timeProvider.GetUtcNow()
             };
 
@@ -62,6 +77,7 @@ public class AdminClientsController : ControllerBase
                     client.ApiKey,
                     client.Secret,
                     client.ClientName,
+                    client.Scopes,
                     client.CreatedAt
                 });
             }
@@ -93,6 +109,7 @@ public class AdminClientsController : ControllerBase
         {
             c.ApiKey,
             c.ClientName,
+            c.Scopes,
             c.CreatedAt
         });
 
@@ -100,4 +117,4 @@ public class AdminClientsController : ControllerBase
     }
 }
 
-public record CreateAdminClientRequest(string ClientName);
+public record CreateAdminClientRequest(string ClientName, string[]? Scopes = null);

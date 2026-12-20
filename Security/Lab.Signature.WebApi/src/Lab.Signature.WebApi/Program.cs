@@ -1,7 +1,9 @@
 using Lab.Signature.WebApi.Data;
 using Lab.Signature.WebApi.Middleware;
+using Lab.Signature.WebApi.Models;
 using Lab.Signature.WebApi.Repositories;
 using Lab.Signature.WebApi.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
 using StackExchange.Redis;
@@ -93,6 +95,16 @@ else
     builder.Services.AddSingleton<INonceStore, MemoryCacheNonceStore>();
 }
 builder.Services.AddSingleton<IApiKeyGenerator, ApiKeyGenerator>();
+builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, ScopeAuthorizationResultHandler>();
+builder.Services.AddAuthorization(options =>
+{
+    foreach (var scope in OrderScopes.All)
+    {
+        options.AddPolicy(scope, policy =>
+            policy.RequireAuthenticatedUser()
+                .RequireClaim(OrderScopes.ClaimType, scope));
+    }
+});
 
 var app = builder.Build();
 
@@ -106,9 +118,9 @@ if (app.Environment.IsDevelopment())
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseHttpsRedirection();
-app.UseAuthorization();
 app.UseMiddleware<AdminAuthenticationMiddleware>();
 app.UseMiddleware<SignatureAuthenticationMiddleware>();
+app.UseAuthorization();
 app.MapControllers();
 
 app.Run();

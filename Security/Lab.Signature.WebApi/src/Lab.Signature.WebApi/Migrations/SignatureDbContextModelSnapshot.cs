@@ -36,6 +36,10 @@ namespace Lab.Signature.WebApi.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.PrimitiveCollection<string[]>("Scopes")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
                     b.Property<string>("Secret")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -51,6 +55,7 @@ namespace Lab.Signature.WebApi.Migrations
                             ApiKey = "demo-api-key-001",
                             ClientName = "Demo Partner One",
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Scopes = new[] { "orders:read", "orders:write", "orders:cancel", "orders:refund" },
                             Secret = "demo-secret-001-please-change"
                         },
                         new
@@ -58,6 +63,7 @@ namespace Lab.Signature.WebApi.Migrations
                             ApiKey = "demo-api-key-002",
                             ClientName = "Demo Partner Two",
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Scopes = new[] { "orders:read" },
                             Secret = "demo-secret-002-please-change"
                         },
                         new
@@ -65,6 +71,7 @@ namespace Lab.Signature.WebApi.Migrations
                             ApiKey = "demo-api-key-003",
                             ClientName = "Demo Partner Three",
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Scopes = new[] { "orders:read", "orders:write" },
                             Secret = "demo-secret-003-please-change"
                         });
                 });

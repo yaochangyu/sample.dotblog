@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using System.Text.Json;
+using Lab.Signature.WebApi.Models;
 using Lab.Signature.WebApi.Services;
 
 namespace Lab.Signature.WebApi.Middleware;
@@ -124,9 +126,31 @@ public class SignatureAuthenticationMiddleware
             return;
         }
 
-        // ⑩ 讓後續 Controller 仍能從頭讀取 request body
+        // ⑩ 寫入已驗證的身分與 Scopes Claims，供後續 ASP.NET Core Authorization Middleware 檢查端點權限
+        context.User = BuildClaimsPrincipal(validationResult.Value);
+
+        // ⑪ 讓後續 Controller 仍能從頭讀取 request body
         context.Request.Body.Position = 0;
         await _next(context);
+    }
+
+    private static ClaimsPrincipal BuildClaimsPrincipal(ApiKeyClient client)
+    {
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.NameIdentifier, client.ApiKey),
+            new(ClaimTypes.Name, client.ClientName)
+        };
+
+        foreach (var scope in client.Scopes)
+        {
+            if (!string.IsNullOrWhiteSpace(scope))
+            {
+                claims.Add(new Claim(OrderScopes.ClaimType, scope));
+            }
+        }
+
+        return new ClaimsPrincipal(new ClaimsIdentity(claims, authenticationType: "Signature"));
     }
 
     private static bool IsProtectedPath(PathString path) =>

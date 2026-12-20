@@ -21,9 +21,9 @@
         <code>demo-secret-00N-please-change</code>），僅供本機教學測試。
       </p>
       <div class="quick-fill">
-        <button type="button" data-demo="1">帶入 demo-api-key-001</button>
-        <button type="button" data-demo="2">帶入 demo-api-key-002</button>
-        <button type="button" data-demo="3">帶入 demo-api-key-003</button>
+        <button type="button" data-demo="1">demo-001（全部 Scopes）</button>
+        <button type="button" data-demo="2">demo-002（僅 orders:read）</button>
+        <button type="button" data-demo="3">demo-003（read + write）</button>
       </div>
       <label>
         ApiKey
@@ -38,14 +38,18 @@
     <section class="card">
       <h2>2. 送出正常請求</h2>
       <label>
-        Method
-        <select id="method">
-          <option value="GET">GET /api/protected/orders/1</option>
-          <option value="POST">POST /api/protected/orders</option>
+        Endpoint（括號內為所需 Scope）
+        <select id="endpoint">
+          <option value="GET /api/protected/orders">GET /api/protected/orders（orders:read）</option>
+          <option value="GET /api/protected/orders/1" selected>GET /api/protected/orders/1（orders:read）</option>
+          <option value="POST /api/protected/orders">POST /api/protected/orders（orders:write）</option>
+          <option value="PUT /api/protected/orders/1">PUT /api/protected/orders/1（orders:write）</option>
+          <option value="POST /api/protected/orders/1/cancel">POST /api/protected/orders/1/cancel（orders:cancel）</option>
+          <option value="POST /api/protected/orders/1/refund">POST /api/protected/orders/1/refund（orders:refund）</option>
         </select>
       </label>
       <label>
-        Body（僅 POST 使用，需為合法 JSON）
+        Body（POST / PUT 使用，需為合法 JSON）
         <textarea id="body" rows="3">{"productName":"Demo Product","amount":100}</textarea>
       </label>
       <button type="button" id="submitBtn">送出</button>

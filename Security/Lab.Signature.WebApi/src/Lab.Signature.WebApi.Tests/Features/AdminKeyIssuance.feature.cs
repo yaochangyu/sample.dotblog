@@ -106,7 +106,7 @@ namespace Lab.Signature.WebApi.Tests.Features
         
         private static global::Reqnroll.Formatters.RuntimeSupport.FeatureLevelCucumberMessages InitializeCucumberMessages()
         {
-            return new global::Reqnroll.Formatters.RuntimeSupport.FeatureLevelCucumberMessages("Features/AdminKeyIssuance.feature.ndjson", 7);
+            return new global::Reqnroll.Formatters.RuntimeSupport.FeatureLevelCucumberMessages("Features/AdminKeyIssuance.feature.ndjson", 9);
         }
         
         async global::System.Threading.Tasks.Task global::Xunit.IAsyncLifetime.InitializeAsync()
@@ -317,6 +317,82 @@ namespace Lab.Signature.WebApi.Tests.Features
 #line hidden
 #line 35
     await testRunner.ThenAsync("Admin 回應狀態碼應該是 404", ((string)(null)), ((global::Reqnroll.Table)(null)), "那麼");
+#line hidden
+            }
+            await this.ScenarioCleanupAsync();
+        }
+        
+        [global::Xunit.SkippableFactAttribute(DisplayName="管理員核發新 Key 時可以指定 Scopes")]
+        [global::Xunit.TraitAttribute("FeatureTitle", "Admin API Key 頒發機制")]
+        [global::Xunit.TraitAttribute("Description", "管理員核發新 Key 時可以指定 Scopes")]
+        public async global::System.Threading.Tasks.Task 管理員核發新Key時可以指定Scopes()
+        {
+            string[] tagsOfScenario = ((string[])(null));
+            global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
+            string pickleIndex = "5";
+            global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("管理員核發新 Key 時可以指定 Scopes", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
+            string[] tagsOfRule = ((string[])(null));
+            global::Reqnroll.RuleInfo ruleInfo = null;
+#line 37
+  this.ScenarioInitialize(scenarioInfo, ruleInfo);
+#line hidden
+            if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
+            {
+                await testRunner.SkipScenarioAsync();
+            }
+            else
+            {
+                await this.ScenarioStartAsync();
+#line 38
+    await testRunner.GivenAsync("我帶正確的 X-Admin-Key", ((string)(null)), ((global::Reqnroll.Table)(null)), "假設");
+#line hidden
+#line 39
+    await testRunner.WhenAsync("我送出 POST /api/admin/clients 請求，ClientName 為 \"Partner Scoped\"，Scopes 為 \"orders:rea" +
+                        "d,orders:write\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "當");
+#line hidden
+#line 40
+    await testRunner.ThenAsync("Admin 回應狀態碼應該是 200", ((string)(null)), ((global::Reqnroll.Table)(null)), "那麼");
+#line hidden
+#line 41
+    await testRunner.AndAsync("回應內容應該包含 scope \"orders:read\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "而且");
+#line hidden
+#line 42
+    await testRunner.AndAsync("回應內容應該包含 scope \"orders:write\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "而且");
+#line hidden
+            }
+            await this.ScenarioCleanupAsync();
+        }
+        
+        [global::Xunit.SkippableFactAttribute(DisplayName="管理員核發新 Key 時帶入不支援的 Scope 應該回 400")]
+        [global::Xunit.TraitAttribute("FeatureTitle", "Admin API Key 頒發機制")]
+        [global::Xunit.TraitAttribute("Description", "管理員核發新 Key 時帶入不支援的 Scope 應該回 400")]
+        public async global::System.Threading.Tasks.Task 管理員核發新Key時帶入不支援的Scope應該回400()
+        {
+            string[] tagsOfScenario = ((string[])(null));
+            global::System.Collections.Specialized.OrderedDictionary argumentsOfScenario = new global::System.Collections.Specialized.OrderedDictionary();
+            string pickleIndex = "6";
+            global::Reqnroll.ScenarioInfo scenarioInfo = new global::Reqnroll.ScenarioInfo("管理員核發新 Key 時帶入不支援的 Scope 應該回 400", null, tagsOfScenario, argumentsOfScenario, featureTags, pickleIndex);
+            string[] tagsOfRule = ((string[])(null));
+            global::Reqnroll.RuleInfo ruleInfo = null;
+#line 44
+  this.ScenarioInitialize(scenarioInfo, ruleInfo);
+#line hidden
+            if ((global::Reqnroll.TagHelper.ContainsIgnoreTag(scenarioInfo.CombinedTags) || global::Reqnroll.TagHelper.ContainsIgnoreTag(featureTags)))
+            {
+                await testRunner.SkipScenarioAsync();
+            }
+            else
+            {
+                await this.ScenarioStartAsync();
+#line 45
+    await testRunner.GivenAsync("我帶正確的 X-Admin-Key", ((string)(null)), ((global::Reqnroll.Table)(null)), "假設");
+#line hidden
+#line 46
+    await testRunner.WhenAsync("我送出 POST /api/admin/clients 請求，ClientName 為 \"Partner Invalid\"，Scopes 為 \"orders:re" +
+                        "ad,orders:delete\"", ((string)(null)), ((global::Reqnroll.Table)(null)), "當");
+#line hidden
+#line 47
+    await testRunner.ThenAsync("Admin 回應狀態碼應該是 400", ((string)(null)), ((global::Reqnroll.Table)(null)), "那麼");
 #line hidden
             }
             await this.ScenarioCleanupAsync();
