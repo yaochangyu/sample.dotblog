@@ -1,6 +1,16 @@
-# [.NET] 為什麼 API 授權除了 API Key，還需要加上請求簽章 (Request Signing)？
-
-過去對外開放 API 時，最常見的做法是發一組靜態的 API Key 放在 HTTP Header 裡。這個做法簡單，但只要 Key 在傳輸紀錄、設定檔或記錄檔裡不小心外洩，任何人都能拿著這組字串直接呼叫端點，伺服器也無法確認請求內容在中途有沒有被改過。為了解決這個問題，實務上會在 API Key 之外再加上請求簽章 (Request Signing)：每一次請求都必須附上「用秘密金鑰算出來的簽章」，同時顧到身分驗證、請求完整性 (Integrity) 與防重放 (Anti-Replay)。
+---
+title: '[.NET] API Key 不夠用？用請求簽章 (Request Signing) 守住完整性與防重放'
+abstract: <p>過去對外開放 API 時，最常見的做法是發一組靜態的 API Key 放在 HTTP Header 裡。這個做法簡單，但只要 Key 在傳輸紀錄、設定檔或記錄檔裡不小心外洩，任何人都能拿著這組字串直接呼叫端點，伺服器也無法確認請求內容在中途有沒有被改過。為了解決這個問題，實務上會在 API Key 之外再加上請求簽章 (Request Signing)：每一次請求都必須附上「用秘密金鑰算出來的簽章」，同時顧到身分驗證、請求完整性 (Integrity) 與防重放 (Anti-Replay)。</p>
+keywords: ASP.NET Core Web API,Security
+categories: Security
+weblogName: 余小章 @ 大內殿堂
+postId: 95297418-80ac-4c62-a01a-d027d9baf6f6
+postDate: 2026-12-20T14:01:37.0000000
+postStatus: 
+dontInferFeaturedImage: false
+stripH1Header: true
+---
+# [.NET] API Key 不夠用？用請求簽章 (Request Signing) 守住完整性與防重放
 
 ## 開發環境
 
@@ -28,12 +38,14 @@ NOTE：走 HTTPS / TLS 是基本前提，這裡討論的簽章是在 TLS 之上�
 
 這裡我把「所有呼叫端都要遵守的簽章要素」收斂成四個 HTTP Header 與一段固定格式的字串，這段字串稱為 Canonical String。
 
-![API 請求簽章與驗章流程](assets/signature-verification-flow.svg)
+API 請求簽章與驗章流程，如下圖：
 
-必要的 HTTP Headers 如下：
-- `X-Key-Id`：對外公開的 Key 識別碼，讓伺服器知道要用哪一組金鑰與演算法來驗章。
-- `X-Timestamp`：Unix Epoch 秒數（UTC）。
-- `X-Nonce`：每次請求都不同的隨機字串，用來防止重複送出。
+![API 請求簽章與驗章流程](https://dotblogsfile.blob.core.windows.net/user/余小章/95297418-80ac-4c62-a01a-d027d9baf6f6/1797775406.png.png)
+
+必要的 HTTP Headers 如下：  
+- `X-Key-Id`：對外公開的 Key 識別碼，讓伺服器知道要用哪一組金鑰與演算法來驗章。  
+- `X-Timestamp`：Unix Epoch 秒數（UTC）。  
+- `X-Nonce`：每次請求都不同的隨機字串，用來防止重複送出。  
 - `X-Signature`：把 Canonical String 簽章後的 Base64 字串。
 
 接下來定義 Canonical String 的組裝順序，這裡用 `\n` 串接六個欄位，把 Method、Path、排序後的 Query String、時間戳記、Nonce 與 Body 的 SHA-256 雜湊鎖在同一個簽章裡：
@@ -61,28 +73,54 @@ public static string _01_組裝CanonicalString(
 
 ### 防重放檢查
 
-簽章只能保證內容沒被改過，同一份合法請求被重送，簽章一樣會通過，所以需要再加兩層檢查：
-1. 檢查 `X-Timestamp` 與伺服器當下時間的差距必須在 ±300 秒（5 分鐘）之內，超過就直接回傳 `401`。
+簽章只能保證內容沒被改過，同一份合法請求被重送，簽章一樣會通過，所以需要再加兩層檢查：  
+1. 檢查 `X-Timestamp` 與伺服器當下時間的差距必須在 ±300 秒（5 分鐘）之內，超過就直接回傳 `401`。  
 2. 透過 Redis 的 `SET nonce:{keyId}:{nonce} 1 EX 300 NX` 原子寫入，如果回傳 `false`，代表這組 Nonce 在 5 分鐘內已經用過，直接判定為重放攻擊。
 
 NOTE：這裡對 Redis 異常採用 Fail-Closed 原則，也就是 Redis 連不上時寧願拒絕請求，也不讓防重放檢查被繞過。
 
 ---
 
-## 3. 伺服器怎麼驗章？
+## 3. 對稱式 HMAC-SHA256 與非對稱簽章怎麼選？
 
-前面講的是呼叫端要送什麼，這一章換成伺服器的視角，看收到請求後依序做哪些事。
+伺服器是依 `KeyId` 各自決定驗章演算法（下一章會看到完整的驗章流程），所以同一個系統可以同時存在兩種路線的金鑰：
 
-![API 端金鑰狀態檢查與演算法分派流程](assets/key-algorithm-dispatch-flow.svg)
+| 比較項目 | HMAC-SHA256（對稱式） | ECDSA P-256 / ED25519（非對稱式） |
+| --- | --- | --- |
+| 金鑰保管 | 雙方共享同一把 Secret | 呼叫端留私鑰，伺服器只存公鑰 |
+| 運算效能 | 最快 | 略慢於 HMAC，一般 API 用起來差異不大 |
+| 伺服器資料外洩風險 | 若 Secret 外洩，攻擊者可偽造簽章 | 伺服器只有公鑰，外洩也無法偽造簽章 |
+| 不可否認性 | 無（雙方都能簽出一樣的章） | 有（只有持有私鑰的一方簽得出來） |
+
+以 HMAC-SHA256 來說，伺服器必須拿得到原始 Secret 才能算出預期雜湊值做比對，所以資料庫不能只存單向 Hash，而是要用 AES-256-GCM 加密儲存，驗章時再解密。
+
+### 非對稱金鑰的頒發方式
+
+非對稱金鑰可以支援兩種頒發模式：
+
+1. **呼叫端自備公鑰**：呼叫端自己用 OpenSSL 產出金鑰對，只把公鑰 PEM 貼進管理後台，伺服器完全不碰私鑰。
+2. **後台代產金鑰對**：只將公鑰存進資料庫，私鑰只在頒發當下顯示一次讓對方下載，關閉視窗就取不回來。
+
+第一種模式因為公鑰來自呼叫端，後台頒發或重發時會先經過 `ValidatePublicKeyPem`，驗證 SPKI PEM 格式是否符合 `ECDSA-P256` 或 `ED25519`，避免把無效的公鑰寫進資料庫。
+
+---
+
+## 4. 伺服器怎麼驗章？
+
+前兩章講的是呼叫端要送什麼、金鑰種類怎麼選，這一章換成伺服器的視角，看收到請求後依序做哪些事。
+
+API 端金鑰狀態檢查與演算法分派流程，如下圖：
+
+![API 端金鑰狀態檢查與演算法分派流程](https://dotblogsfile.blob.core.windows.net/user/余小章/95297418-80ac-4c62-a01a-d027d9baf6f6/1797775842.png.png)
 
 整個流程可以拆成四個步驟：
 
 1. **取得 Key 資料**：從 `X-Key-Id` 透過 `IApiKeyCache` 優先讀取 Redis 快取（`apikey:{keyId}`），Cache Miss 時再回查 PostgreSQL `ApiKeys` 資料表，取得 `Algorithm`、`EncryptedSecret`、`PublicKeyPem`、`Status` 與 `EnabledScopes`。
 2. **檢查 Key 狀態**：進入密碼學運算之前，先確認這把 Key 本身合法有效，任一條件不符就回傳 `401`。
-3. **防重放檢查**：通過狀態檢查後，才執行上一章的時間窗口與 Nonce 檢查。
+3. **防重放檢查**：通過狀態檢查後，才執行第 2 章的時間窗口與 Nonce 檢查。
 4. **依演算法驗章**：組出 Canonical String，再交給對應的演算法驗證 `X-Signature`。
 
-### 步驟 2：Key 狀態檢查
+### Key 狀態檢查
 
 `SignatureAuthenticationHandler` 會依序判斷下列條件，對應的錯誤代碼如下：
 
@@ -91,7 +129,7 @@ NOTE：這裡對 Redis 異常採用 Fail-Closed 原則，也就是 Redis 連不�
 3. **Key 是否已註銷**：狀態為 `Revoked` → `key_revoked`。
 4. **Key 是否已過期**：`ExpiresAt <= now`（包含 Rotate 寬限期到期）→ `key_expired`。
 
-### 步驟 4：依演算法分派
+### 依演算法分派
 
 呼叫端**不需要**（也不應該）在 Header 指定演算法，伺服器直接以資料庫記錄的 `apiKey.Algorithm` 分派驗章，而不是信任請求帶來的參數，避免攻擊者發動演算法混淆／降級攻擊：
 
@@ -125,49 +163,14 @@ public bool _02_驗證請求簽章(
 
 ---
 
-## 4. 對稱式 HMAC-SHA256 與非對稱簽章怎麼選？
-
-上一章已經看到，伺服器是依 `KeyId` 各自決定演算法，所以同一個系統可以同時存在兩種路線的金鑰：
-
-| 比較項目 | HMAC-SHA256（對稱式） | ECDSA P-256 / ED25519（非對稱式） |
-|---|---|---|
-| 金鑰保管 | 雙方共享同一把 Secret | 呼叫端留私鑰，伺服器只存公鑰 |
-| 運算效能 | 最快 | 略慢於 HMAC，一般 API 用起來差異不大 |
-| 伺服器資料外洩風險 | 若 Secret 外洩，攻擊者可偽造簽章 | 伺服器只有公鑰，外洩也無法偽造簽章 |
-| 不可否認性 | 無（雙方都能簽出一樣的章） | 有（只有持有私鑰的一方簽得出來） |
-
-以 HMAC-SHA256 來說，伺服器必須拿得到原始 Secret 才能算出預期雜湊值做比對，所以資料庫不能只存單向 Hash，而是要用 AES-256-GCM 加密儲存，驗章時再解密。
-
-### 非對稱金鑰的頒發方式
-
-非對稱金鑰可以支援兩種頒發模式：
-
-1. **呼叫端自備公鑰**：呼叫端自己用 OpenSSL 產出金鑰對，只把公鑰 PEM 貼進管理後台，伺服器完全不碰私鑰。
-2. **後台代產金鑰對**：只將公鑰存進資料庫，私鑰只在頒發當下顯示一次讓對方下載，關閉視窗就取不回來。
-
-第一種模式因為公鑰來自呼叫端，後台頒發或重發時會先經過 `ValidatePublicKeyPem`，驗證 SPKI PEM 格式是否符合 `ECDSA-P256` 或 `ED25519`，避免把無效的公鑰寫進資料庫。
-
----
-
-## 5. 金鑰生命週期、Scope 授權與稽核
-
-簽章機制上線後，後續維運常會遇到四個問題：金鑰要輪替怎麼辦、權限怎麼切分、註銷後怎麼立刻失效，以及失敗的請求怎麼追蹤。
-
-1. **重發寬限期 (Rotation Grace Period)**：直接把舊 Key 停用，線上呼叫端會瞬間失敗，所以重發 Key 時可以設定寬限期（例如 24 小時），讓新舊兩把 Key 在過渡期間都能通過驗章，到期後舊 Key 自動失效。
-2. **動態 Scope 授權**：把 Scope（如 `orders:read`、`orders:write`、`orders:delete`）綁在每一把 Key 上，調整 Scope 時只需要更新關聯表並清除 Redis 快取，不用重新頒發整把 Key。
-3. **註銷即時失效**：前台會把 Key 資訊快取在 Redis，所以後台執行註銷、停用系統或修改 Scope 時，必須同步刪除對應的 `apikey:{keyId}` 快取，前台才能做到秒級生效。
-4. **失敗稽核**：當合法的 `KeyId` 發生驗章失敗 (`401`) 或權限不足 (`403`) 時，會寫入稽核紀錄方便事後追查；找不到 `KeyId` 的匿名掃描請求則直接擋掉、不寫資料庫，避免稽核表被惡意請求塞滿。
-
----
-
-## 6. 受保護的 Demo API 實作 (`Lab.Creds.WebApi`)
+## 5. 受保護的 Demo API 實作 (`Lab.Creds.WebApi`)
 
 光看驗章流程比較抽象，這裡我另外準備了一支受保護的前台示範服務 `Lab.Creds.WebApi`，用來模擬實際業務 API 如何串接前面提到的簽章驗證與 Scope 授權。
 
 Demo API 拆成公開與受保護兩類端點，這裡用一張表整理各個端點的保護策略：
 
 | 端點 | 所需 Scope | 保護重點 |
-|---|---|---|
+| --- | --- | --- |
 | `GET /health` | 無 | 公開健康檢查，不需簽章 |
 | `GET /api/orders`、`GET /api/orders/{orderId}` | `orders:read` | 簽章鎖定 Method、Path 與排序後的 Query String，搭配唯讀權限 |
 | `POST /api/orders` | `orders:write` | 驗證 Raw Body SHA-256；Nonce 讓同一筆請求無法重送，避免重複建單 |
@@ -212,7 +215,9 @@ NOTE：簽章加上 Scope 只能證明「這把 Key 有權呼叫這類端點」�
 
 ### 不用逐一 `AddPolicy` 的動態 Scope 授權
 
-![動態 Scope 授權與資源歸屬（IDOR）檢查流程](assets/dynamic-scope-auth-flow.svg)
+動態 Scope 授權與資源歸屬（IDOR）檢查流程，如下圖：
+
+![動態 Scope 授權與資源歸屬（IDOR）檢查流程](https://dotblogsfile.blob.core.windows.net/user/余小章/95297418-80ac-4c62-a01a-d027d9baf6f6/1797775993.png.png)
 
 在 ASP.NET Core 中，端點寫了 `.RequireAuthorization("Scope:orders:write")`，授權機制會去找「事先註冊好」的同名 Policy；沒註冊的話，執行到該端點就會拋出 `InvalidOperationException`（找不到 Policy）。如果每個 Scope 都要在 `Program.cs` 手動寫一次 `options.AddPolicy(...)`，後台每新增一個 Scope，前台就得跟著改程式，很容易漏掉。
 
@@ -246,6 +251,17 @@ public sealed class ScopePolicyProvider(IOptions<AuthorizationOptions> options)
 
 ---
 
+## 6. 金鑰生命週期、Scope 授權與稽核
+
+簽章機制上線後，後續維運常會遇到四個問題：金鑰要輪替怎麼辦、權限怎麼切分、註銷後怎麼立刻失效，以及失敗的請求怎麼追蹤。
+
+1. **重發寬限期 (Rotation Grace Period)**：直接把舊 Key 停用，線上呼叫端會瞬間失敗，所以重發 Key 時可以設定寬限期（例如 24 小時），讓新舊兩把 Key 在過渡期間都能通過驗章，到期後舊 Key 自動失效。
+2. **動態 Scope 授權**：把 Scope（如 `orders:read`、`orders:write`、`orders:delete`）綁在每一把 Key 上，調整 Scope 時只需要更新關聯表並清除 Redis 快取，不用重新頒發整把 Key。
+3. **註銷即時失效**：前台會把 Key 資訊快取在 Redis，所以後台執行註銷、停用系統或修改 Scope 時，必須同步刪除對應的 `apikey:{keyId}` 快取，前台才能做到秒級生效。
+4. **失敗稽核**：當合法的 `KeyId` 發生驗章失敗 (`401`) 或權限不足 (`403`) 時，會寫入稽核紀錄方便事後追查；找不到 `KeyId` 的匿名掃描請求則直接擋掉、不寫資料庫，避免稽核表被惡意請求塞滿。
+
+---
+
 ## 7. 管理後台實作 (`Lab.Creds.Admin`)
 
 前面談到的金鑰頒發、輪替、Scope 控管與稽核追蹤，全部整合在同源託管的 `Lab.Creds.Admin` 管理後台。後台使用 HttpOnly Cookie 驗證，並把系統／Key／Scope 操作與帳號權限分開控管。
@@ -260,29 +276,39 @@ public sealed class ScopePolicyProvider(IOptions<AuthorizationOptions> options)
 
 密碼採用 180 天效期政策，到期前 14 天開始提示；首次登入或被重設密碼後，會強制要求變更密碼。停用帳號或重設密碼時，則透過 `SecurityStamp` 讓舊的登入階段立即失效。
 
-![後台管理員登入畫面](assets/admin-login.png)
+後台管理員登入畫面，如下圖：
 
-![帳號清單與角色、密碼到期狀態](assets/admin-accounts.png)
+![後台管理員登入畫面](https://dotblogsfile.blob.core.windows.net/user/余小章/95297418-80ac-4c62-a01a-d027d9baf6f6/1797776055.png.png)
+
+帳號清單與角色、密碼到期狀態，如下圖：
+
+![帳號清單與角色、密碼到期狀態](https://dotblogsfile.blob.core.windows.net/user/余小章/95297418-80ac-4c62-a01a-d027d9baf6f6/1797776088.png.png)
 
 ### 2. 系統、API Key 與 Scope 管理 (`/systems`)
 
-左側列出所有呼叫端系統，選定系統後，右側透過 **`API Keys`** 與 **`Scopes`** 子分頁切換：
-- **API Keys 子分頁**：標示每把 Key 的演算法（`HMAC-SHA256` / `ECDSA-P256` / `ED25519`）、憑證提示、使用對象（`Owner`）、聯繫方式（`Contact`）與已授權的 Scopes；點選「編輯」可以在單一視窗調整使用對象、聯繫方式與 Scopes，變更後會立即清除 Redis 快取，不必重發 Key。
+左側列出所有呼叫端系統，選定系統後，右側透過 `API Keys` 與 `Scopes` 子分頁切換：  
+- **API Keys 子分頁**：標示每把 Key 的演算法（`HMAC-SHA256` / `ECDSA-P256` / `ED25519`）、憑證提示、使用對象（`Owner`）、聯繫方式（`Contact`）與已授權的 Scopes；點選「編輯」可以在單一視窗調整使用對象、聯繫方式與 Scopes，變更後會立即清除 Redis 快取，不必重發 Key。  
 - **Scopes 子分頁**：集中維護該系統的 Scope 目錄（新增、編輯、啟停與刪除）。
 
-![系統管理與 API Keys 子分頁](assets/admin-systems-keys.png)
+系統管理與 API Keys 子分頁，如下圖：
 
-![系統管理與 Scopes 子分頁](assets/admin-systems-scopes.png)
+![系統管理與 API Keys 子分頁](https://dotblogsfile.blob.core.windows.net/user/余小章/95297418-80ac-4c62-a01a-d027d9baf6f6/1797776114.png.png)
+
+系統管理與 Scopes 子分頁，如下圖：
+
+![系統管理與 Scopes 子分頁](https://dotblogsfile.blob.core.windows.net/user/余小章/95297418-80ac-4c62-a01a-d027d9baf6f6/1797776136.png.png)
 
 ### 3. 稽核紀錄 (`/audit`)
 
-下列事件都會寫入 `AuditLogs`：
-- 後台管理異動：建系統、發 Key、重發、註銷、編輯資訊與 Scopes、帳號變更、登入失敗。
+下列事件都會寫入 `AuditLogs`：  
+- 後台管理異動：建系統、發 Key、重發、註銷、編輯資訊與 Scopes、帳號變更、登入失敗。  
 - 前台識別到合法 `KeyId` 的授權失敗：`AuthFailed`、`ScopeDenied`。
 
 稽核頁支援依操作類型篩選，並使用雙向 Keyset Cursor 分頁。
 
-![稽核紀錄與雙向游標分頁](assets/admin-audit.png)
+稽核紀錄與雙向游標分頁，如下圖：
+
+![稽核紀錄與雙向游標分頁](https://dotblogsfile.blob.core.windows.net/user/余小章/95297418-80ac-4c62-a01a-d027d9baf6f6/1797776166.png.png)
 
 ---
 
