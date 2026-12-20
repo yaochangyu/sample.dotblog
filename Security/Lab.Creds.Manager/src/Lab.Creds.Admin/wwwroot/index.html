@@ -253,11 +253,11 @@
     </div>
   </div>
 
-  <!-- 編輯 Key 使用對象與聯繫方式 Modal -->
+  <!-- 編輯 Key 資訊與 Scopes Modal -->
   <div id="edit-key-modal" class="modal hidden" data-testid="edit-key-modal">
     <div class="modal-content">
-      <h3>編輯 Key 資訊</h3>
-      <p class="muted">目標 Key：<code id="edit-key-id"></code></p>
+      <h3>編輯 Key</h3>
+      <p class="muted">目標 Key：<code id="edit-key-id"></code>（Scope 變更後立即生效，無須重發 Key）</p>
       <p id="edit-key-error" class="error hidden" data-testid="edit-key-error" style="margin: 0 0 12px;"></p>
       <form id="edit-key-form">
         <div class="field">
@@ -267,6 +267,10 @@
         <div class="field">
           <label for="edit-key-contact">聯繫方式</label>
           <input id="edit-key-contact" data-testid="edit-key-contact" type="text" maxlength="256" placeholder="如 ops@example.com / #channel / 分機" />
+        </div>
+        <div class="field">
+          <label>授權 Scopes</label>
+          <div id="edit-key-scopes-box" class="checkbox-group" data-testid="edit-key-scopes-box"></div>
         </div>
         <div class="modal-actions">
           <button id="edit-key-cancel-btn" class="btn secondary" type="button">取消</button>
@@ -576,6 +580,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=20"></script>
+  <script src="/app.js?v=21"></script>
 </body>
 </html>

@@ -31,7 +31,7 @@ public static class AdminKeyEndpoints
 
     public sealed record RevokeKeyRequest(string? Reason);
     public sealed record UpdateKeyScopesRequest(Guid[] ScopeIds);
-    public sealed record UpdateKeyMetadataRequest(string? Owner, string? Contact);
+    public sealed record UpdateKeyMetadataRequest(string? Owner, string? Contact, Guid[]? ScopeIds = null);
 
     public static void MapAdminKeyEndpoints(this WebApplication app)
     {
@@ -333,11 +333,14 @@ public static class AdminKeyEndpoints
             string keyId,
             UpdateKeyMetadataRequest req,
             CredsDbContext db,
+            IApiKeyCache cache,
             TimeProvider timeProvider,
             ClaimsPrincipal user,
             CancellationToken ct) =>
         {
-            var apiKey = await db.ApiKeys.FirstOrDefaultAsync(k => k.KeyId == keyId, ct);
+            var apiKey = await db.ApiKeys
+                .Include(k => k.ApiKeyScopes)
+                .FirstOrDefaultAsync(k => k.KeyId == keyId, ct);
             if (apiKey is null)
             {
                 return Results.NotFound();
@@ -346,11 +349,48 @@ public static class AdminKeyEndpoints
             apiKey.Owner = string.IsNullOrWhiteSpace(req.Owner) ? null : req.Owner.Trim();
             apiKey.Contact = string.IsNullOrWhiteSpace(req.Contact) ? null : req.Contact.Trim();
 
+            var scopesChanged = false;
+            if (req.ScopeIds is not null)
+            {
+                var scopeIds = req.ScopeIds.Distinct().ToArray();
+                if (scopeIds.Length > 0)
+                {
+                    var validCount = await db.Scopes.CountAsync(
+                        s => s.SystemId == apiKey.SystemId && scopeIds.Contains(s.Id), ct);
+                    if (validCount != scopeIds.Length)
+                    {
+                        return Results.BadRequest(new { error = "包含無效或不屬於該系統的 ScopeId。" });
+                    }
+                }
+
+                var now = timeProvider.GetUtcNow();
+                db.ApiKeyScopes.RemoveRange(apiKey.ApiKeyScopes);
+                foreach (var sid in scopeIds)
+                {
+                    db.ApiKeyScopes.Add(new ApiKeyScope
+                    {
+                        ApiKeyId = apiKey.Id,
+                        ScopeId = sid,
+                        GrantedAt = now
+                    });
+                }
+                scopesChanged = true;
+            }
+
             AuditLogger.Add(db, timeProvider, "KeyMetadataUpdated", "ApiKey", apiKey.KeyId,
                 user.Identity?.Name ?? "admin",
-                new { apiKey.Owner, apiKey.Contact });
+                new
+                {
+                    apiKey.Owner,
+                    apiKey.Contact,
+                    scopeCount = req.ScopeIds?.Distinct().Count()
+                });
 
             await db.SaveChangesAsync(ct);
+            if (scopesChanged)
+            {
+                await cache.InvalidateAsync(apiKey.KeyId, ct);
+            }
 
             return Results.Ok(new
             {

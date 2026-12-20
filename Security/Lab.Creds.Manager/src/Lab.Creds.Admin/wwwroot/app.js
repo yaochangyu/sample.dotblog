@@ -664,10 +664,7 @@ function renderKeys() {
       <div class="muted">演算法: ${escapeHtml(k.algorithm)} · 憑證: <span data-testid="key-hint">${escapeHtml(hintText)}</span></div>
       ${(k.owner || k.contact) ? `<div class="muted" data-testid="key-owner-contact">${k.owner ? `使用對象: ${escapeHtml(k.owner)}` : ''}${k.owner && k.contact ? ' · ' : ''}${k.contact ? `聯繫方式: ${escapeHtml(k.contact)}` : ''}</div>` : ''}
       <div class="field" style="margin-top: 8px; margin-bottom: 4px;">
-        <div class="row-between">
-          <span class="muted">Scopes：</span>
-          ${!isRevoked && systemScopes.length > 0 ? `<button class="btn primary small" data-testid="save-key-scopes-btn" type="button" disabled>儲存 Scopes</button>` : ''}
-        </div>
+        <span class="muted">Scopes：</span>
         <div class="checkbox-group" data-testid="key-scopes-inline" style="margin-top: 4px;"></div>
       </div>
       <div class="actions-bar">
@@ -683,43 +680,15 @@ function renderKeys() {
     `;
 
     const scopesBox = div.querySelector('[data-testid="key-scopes-inline"]');
-    const saveScopesBtn = div.querySelector('[data-testid="save-key-scopes-btn"]');
-    if (systemScopes.length === 0) {
-      scopesBox.innerHTML = '<span class="muted">（此系統尚未建立可用的 Scope）</span>';
+    const assignedScopes = k.scopes || [];
+    if (assignedScopes.length === 0) {
+      scopesBox.innerHTML = '<span class="muted">（無）</span>';
     } else {
-      const updateSaveButtonState = () => {
-        if (!saveScopesBtn) return;
-        const checkedIds = new Set(Array.from(scopesBox.querySelectorAll('input:checked')).map((el) => el.value));
-        const hasChanges = checkedIds.size !== currentIds.size
-          || Array.from(checkedIds).some((id) => !currentIds.has(id));
-        saveScopesBtn.disabled = !hasChanges;
-      };
-
-      for (const s of systemScopes) {
-        const label = document.createElement('label');
-        label.className = 'checkbox-item';
-        const checkedAttr = currentIds.has(s.id) ? 'checked' : '';
-        const disabledAttr = isRevoked ? 'disabled' : '';
-        label.innerHTML = `
-          <input type="checkbox" value="${s.id}" ${checkedAttr} ${disabledAttr} />
-          <span>${escapeHtml(s.name)}</span>
-        `;
-        if (!isRevoked) {
-          label.querySelector('input').addEventListener('change', updateSaveButtonState);
-        }
-        scopesBox.appendChild(label);
-      }
-
-      if (saveScopesBtn) {
-        saveScopesBtn.addEventListener('click', async () => {
-          const scopeIds = Array.from(scopesBox.querySelectorAll('input:checked')).map((el) => el.value);
-          saveScopesBtn.disabled = true;
-          await api(`/api/admin/keys/${k.keyId}/scopes`, {
-            method: 'PUT',
-            body: JSON.stringify({ scopeIds })
-          });
-          await loadKeys(state.selectedSystemId);
-        });
+      for (const s of assignedScopes) {
+        const badge = document.createElement('span');
+        badge.className = `badge ${s.isEnabled ? 'Active' : 'Revoked'}`;
+        badge.textContent = s.name;
+        scopesBox.appendChild(badge);
       }
     }
 
@@ -838,6 +807,26 @@ function openEditKeyModal(key) {
   document.getElementById('edit-key-id').textContent = key.keyId;
   document.getElementById('edit-key-owner').value = key.owner || '';
   document.getElementById('edit-key-contact').value = key.contact || '';
+
+  const scopesBox = document.getElementById('edit-key-scopes-box');
+  scopesBox.innerHTML = '';
+  const available = state.scopes.filter((x) => x.isEnabled && x.systemId === state.selectedSystemId);
+  const currentIds = new Set((key.scopes || []).map((s) => s.id));
+  if (available.length === 0) {
+    scopesBox.innerHTML = '<span class="muted">此系統尚未建立可用的 Scope</span>';
+  } else {
+    for (const s of available) {
+      const label = document.createElement('label');
+      label.className = 'checkbox-item';
+      const checkedAttr = currentIds.has(s.id) ? 'checked' : '';
+      label.innerHTML = `
+        <input type="checkbox" value="${s.id}" ${checkedAttr} data-testid="edit-key-scope-${escapeHtml(s.name)}" />
+        <span>${escapeHtml(s.name)}</span>
+      `;
+      scopesBox.appendChild(label);
+    }
+  }
+
   document.getElementById('edit-key-modal').classList.remove('hidden');
 }
 
@@ -852,11 +841,12 @@ document.getElementById('edit-key-form').addEventListener('submit', async (e) =>
   const keyId = state.pendingKeyId;
   const owner = document.getElementById('edit-key-owner').value.trim() || null;
   const contact = document.getElementById('edit-key-contact').value.trim() || null;
+  const scopeIds = Array.from(document.querySelectorAll('#edit-key-scopes-box input:checked')).map((el) => el.value);
   try {
     setElementError('edit-key-error', '');
     await api(`/api/admin/keys/${keyId}`, {
       method: 'PATCH',
-      body: JSON.stringify({ owner, contact })
+      body: JSON.stringify({ owner, contact, scopeIds })
     });
     document.getElementById('edit-key-modal').classList.add('hidden');
     state.pendingKeyId = null;
