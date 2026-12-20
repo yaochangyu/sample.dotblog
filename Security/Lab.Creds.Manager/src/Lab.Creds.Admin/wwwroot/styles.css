@@ -48,6 +48,17 @@ body {
   border-radius: 6px; cursor: pointer; font-weight: 500;
 }
 .tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+.subtabs {
+  display: flex; gap: 4px; margin: 12px 0 14px;
+  border-bottom: 1px solid var(--border);
+}
+.subtab {
+  padding: 8px 14px; border: none; border-bottom: 2px solid transparent;
+  background: transparent; cursor: pointer; font-size: 0.9rem; font-weight: 500;
+  color: var(--muted); margin-bottom: -1px;
+}
+.subtab:hover { color: var(--text); }
+.subtab.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
 .field { margin-bottom: 12px; }
 .field label { display: block; font-size: 0.85rem; margin-bottom: 4px; color: var(--muted); }
 input, select, textarea {
@@ -84,11 +95,11 @@ input, select, textarea {
 .checkbox-item input { width: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
 th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }
-#scopes-grouped-container table { table-layout: fixed; }
-#scopes-grouped-container th:nth-child(1), #scopes-grouped-container td:nth-child(1) { width: 28%; word-break: break-word; }
-#scopes-grouped-container th:nth-child(2), #scopes-grouped-container td:nth-child(2) { width: 34%; word-break: break-word; }
-#scopes-grouped-container th:nth-child(3), #scopes-grouped-container td:nth-child(3) { width: 12%; }
-#scopes-grouped-container th:nth-child(4), #scopes-grouped-container td:nth-child(4) { width: 26%; }
+#scopes-table-container table { table-layout: fixed; }
+#scopes-table-container th:nth-child(1), #scopes-table-container td:nth-child(1) { width: 28%; word-break: break-word; }
+#scopes-table-container th:nth-child(2), #scopes-table-container td:nth-child(2) { width: 32%; word-break: break-word; }
+#scopes-table-container th:nth-child(3), #scopes-table-container td:nth-child(3) { width: 12%; }
+#scopes-table-container th:nth-child(4), #scopes-table-container td:nth-child(4) { width: 28%; }
 .table-scroll {
   max-height: 60vh;
   overflow-y: auto;

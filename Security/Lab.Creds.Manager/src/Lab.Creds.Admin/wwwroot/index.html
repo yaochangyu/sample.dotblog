@@ -40,12 +40,11 @@
     <main id="admin-workspace" data-testid="admin-workspace">
       <nav class="tabs">
         <button class="tab hidden" data-tab="accounts" data-testid="tab-accounts" id="tab-accounts" type="button">帳號管理</button>
-        <button class="tab active" data-tab="systems" data-testid="tab-systems" type="button">系統與金鑰管理</button>
-        <button class="tab" data-tab="scopes" data-testid="tab-scopes" type="button">Scope Catalog</button>
+        <button class="tab active" data-tab="systems" data-testid="tab-systems" type="button">系統管理</button>
         <button class="tab" data-tab="audit" data-testid="tab-audit" type="button">稽核紀錄</button>
       </nav>
 
-      <!-- 分頁 1：系統與金鑰 -->
+      <!-- 分頁 1：系統管理 -->
       <section id="panel-systems" class="panel">
         <div class="grid">
           <div class="card">
@@ -57,38 +56,41 @@
           </div>
 
           <div class="card">
-            <div id="no-system-selected" class="muted">請從左側選擇一個系統來管理其 API Keys。</div>
+            <div id="no-system-selected" class="muted">請從左側選擇一個系統來管理其 API Keys 與 Scopes。</div>
             <div id="key-panel" class="hidden">
               <div class="panel-header">
                 <div class="row-between">
-                  <h3>金鑰管理：<span id="selected-system-title"></span></h3>
+                  <h3 style="margin: 0;"><span id="selected-system-title"></span></h3>
                   <button id="edit-system-btn" data-testid="edit-system-btn" class="btn secondary small" type="button">編輯系統</button>
                 </div>
               </div>
 
-              <div class="row-between" style="margin-bottom: 10px;">
-                <h4 style="margin: 0;">已頒發 Keys</h4>
-                <button id="open-issue-key-modal-btn" data-testid="open-issue-key-modal-btn" class="btn primary small" type="button">頒發 Key</button>
+              <div class="subtabs" role="tablist">
+                <button class="subtab active" data-subtab="keys" data-testid="subtab-keys" id="subtab-keys" type="button">
+                  API Keys (<span id="subtab-keys-count">0</span>)
+                </button>
+                <button class="subtab" data-subtab="scopes" data-testid="subtab-scopes" id="subtab-scopes" type="button">
+                  Scopes (<span id="subtab-scopes-count">0</span>)
+                </button>
               </div>
-              <div id="keys-list" class="list"></div>
-            </div>
-          </div>
-        </div>
-      </section>
 
-      <!-- 分頁 2：Scope Catalog -->
-      <section id="panel-scopes" class="panel hidden">
-        <div class="card">
-          <div class="row-between" style="margin-bottom: 12px;">
-            <h3 style="margin: 0;">Scope 清單</h3>
-            <div class="actions-bar" style="margin-top: 0;">
-              <select id="scope-system-filter" data-testid="scope-system-filter" style="width: auto;">
-                <option value="">全部系統</option>
-              </select>
-              <button id="open-create-scope-modal-btn" data-testid="open-create-scope-modal-btn" class="btn primary small" type="button">新增 Scope</button>
+              <div id="system-subpanel-keys" class="subpanel">
+                <div class="row-between" style="margin-bottom: 10px;">
+                  <h4 style="margin: 0;">已頒發 Keys</h4>
+                  <button id="open-issue-key-modal-btn" data-testid="open-issue-key-modal-btn" class="btn primary small" type="button">頒發 Key</button>
+                </div>
+                <div id="keys-list" class="list"></div>
+              </div>
+
+              <div id="system-subpanel-scopes" class="subpanel hidden">
+                <div class="row-between" style="margin-bottom: 10px;">
+                  <h4 style="margin: 0;">Scope 清單</h4>
+                  <button id="open-create-scope-modal-btn" data-testid="open-create-scope-modal-btn" class="btn primary small" type="button">新增 Scope</button>
+                </div>
+                <div id="scopes-table-container" data-testid="scopes-table-container"></div>
+              </div>
             </div>
           </div>
-          <div id="scopes-grouped-container" data-testid="scopes-grouped-container"></div>
         </div>
       </section>
 
@@ -339,11 +341,8 @@
   <div id="create-scope-modal" class="modal hidden" data-testid="create-scope-modal">
     <div class="modal-content">
       <h3>新增 Scope</h3>
+      <p id="scope-target-system" class="muted" data-testid="scope-target-system" style="margin: -4px 0 12px;"></p>
       <form id="scope-form">
-        <div class="field">
-          <label for="scope-system">所屬系統</label>
-          <select id="scope-system" data-testid="scope-system" required></select>
-        </div>
         <div class="field">
           <label for="scope-name">Scope 名稱</label>
           <input id="scope-name" data-testid="scope-name" placeholder="如 orders:read" required />
@@ -545,6 +544,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=17"></script>
+  <script src="/app.js?v=18"></script>
 </body>
 </html>

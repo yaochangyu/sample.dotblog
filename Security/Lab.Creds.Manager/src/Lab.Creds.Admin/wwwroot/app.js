@@ -4,6 +4,7 @@ const state = {
   scopes: [],
   accounts: [],
   selectedSystemId: null,
+  selectedSystemSubTab: 'keys',
   keys: [],
   pendingKeyId: null,
   pendingScopeId: null,
@@ -31,7 +32,6 @@ function redirectToLogin() {
 
 function getTabFromPath() {
   const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
-  if (path === '/scopes') return 'scopes';
   if (path === '/audit') return 'audit';
   if (path === '/accounts' && isSuperAdmin()) return 'accounts';
   return 'systems';
@@ -53,9 +53,21 @@ async function activateTab(tab, pushUrl = true) {
   document.getElementById(`panel-${tab}`).classList.remove('hidden');
 
   if (tab === 'audit') await loadAuditLogs();
-  if (tab === 'scopes') await loadScopes();
   if (tab === 'accounts') await loadAccounts();
 }
+
+function activateSystemSubTab(subTab) {
+  state.selectedSystemSubTab = subTab === 'scopes' ? 'scopes' : 'keys';
+  document.querySelectorAll('.subtab').forEach((b) => {
+    b.classList.toggle('active', b.dataset.subtab === state.selectedSystemSubTab);
+  });
+  document.getElementById('system-subpanel-keys').classList.toggle('hidden', state.selectedSystemSubTab !== 'keys');
+  document.getElementById('system-subpanel-scopes').classList.toggle('hidden', state.selectedSystemSubTab !== 'scopes');
+}
+
+document.querySelectorAll('.subtab').forEach((btn) => {
+  btn.addEventListener('click', () => activateSystemSubTab(btn.dataset.subtab));
+});
 
 async function api(url, options = {}) {
   const res = await fetch(url, {
@@ -144,46 +156,6 @@ window.addEventListener('popstate', () => {
 async function loadSystems() {
   state.systems = await api('/api/admin/systems');
   renderSystems();
-  renderScopeSystemOptions();
-}
-
-function renderScopeSystemOptions() {
-  const select = document.getElementById('scope-system');
-  if (select) {
-    const previous = select.value;
-    select.innerHTML = '';
-    if (state.systems.length === 0) {
-      const opt = document.createElement('option');
-      opt.value = '';
-      opt.textContent = '請先建立系統';
-      select.appendChild(opt);
-    } else {
-      for (const sys of state.systems) {
-        const opt = document.createElement('option');
-        opt.value = sys.id;
-        opt.textContent = `${sys.name} (${sys.code})`;
-        select.appendChild(opt);
-      }
-      if (previous && state.systems.some((s) => s.id === previous)) {
-        select.value = previous;
-      }
-    }
-  }
-
-  const filter = document.getElementById('scope-system-filter');
-  if (filter) {
-    const prevFilter = filter.value;
-    filter.innerHTML = '<option value="">全部系統</option>';
-    for (const sys of state.systems) {
-      const opt = document.createElement('option');
-      opt.value = sys.id;
-      opt.textContent = `${sys.name} (${sys.code})`;
-      filter.appendChild(opt);
-    }
-    if (prevFilter && state.systems.some((s) => s.id === prevFilter)) {
-      filter.value = prevFilter;
-    }
-  }
 }
 
 function renderSystems() {
@@ -233,6 +205,8 @@ async function selectSystem(systemId) {
   document.getElementById('key-panel').classList.remove('hidden');
   document.getElementById('selected-system-title').textContent = `${sys.name} (${sys.code})`;
   renderSystems();
+  activateSystemSubTab('keys');
+  renderScopesTable();
   renderIssueScopesCheckboxes();
   await loadKeys(systemId);
 }
@@ -350,81 +324,62 @@ async function loadScopes() {
   }
 }
 
-document.getElementById('scope-system-filter').addEventListener('change', renderScopesTable);
-
 function renderScopesTable() {
-  const container = document.getElementById('scopes-grouped-container');
+  const container = document.getElementById('scopes-table-container');
+  const countEl = document.getElementById('subtab-scopes-count');
+  if (!container) return;
   container.innerHTML = '';
-  const selectedFilter = document.getElementById('scope-system-filter')?.value || '';
-  const rows = selectedFilter
-    ? state.scopes.filter((s) => s.systemId === selectedFilter)
-    : state.scopes;
+
+  const rows = state.selectedSystemId
+    ? state.scopes.filter((s) => s.systemId === state.selectedSystemId)
+    : [];
+
+  if (countEl) {
+    countEl.textContent = String(rows.length);
+  }
 
   if (rows.length === 0) {
-    container.innerHTML = '<p class="muted">目前尚無 Scope 資料。</p>';
+    container.innerHTML = '<p class="muted">此系統目前尚無 Scope，請點擊右上角「新增 Scope」。</p>';
     return;
   }
 
-  const groups = new Map();
+  const table = document.createElement('table');
+  table.innerHTML = `
+    <thead>
+      <tr><th>名稱</th><th>說明</th><th>狀態</th><th>操作</th></tr>
+    </thead>
+    <tbody></tbody>
+  `;
+  const tbody = table.querySelector('tbody');
+
   for (const s of rows) {
-    if (!groups.has(s.systemId)) {
-      groups.set(s.systemId, {
-        systemId: s.systemId,
-        systemName: s.systemName,
-        systemCode: s.systemCode,
-        items: []
-      });
-    }
-    groups.get(s.systemId).items.push(s);
-  }
-
-  for (const group of groups.values()) {
-    const section = document.createElement('div');
-    section.className = 'subcard';
-    section.dataset.testid = `scope-system-group-${group.systemCode}`;
-    section.innerHTML = `
-      <div class="row-between" style="margin-bottom: 8px;">
-        <strong>${escapeHtml(group.systemName)} <span class="muted">(${escapeHtml(group.systemCode)})</span></strong>
-        <span class="badge">${group.items.length} 個 Scope</span>
-      </div>
-      <table>
-        <thead>
-          <tr><th>名稱</th><th>說明</th><th>狀態</th><th>操作</th></tr>
-        </thead>
-        <tbody></tbody>
-      </table>
+    const tr = document.createElement('tr');
+    tr.dataset.testid = `scope-row-${s.name}`;
+    tr.innerHTML = `
+      <td><code>${escapeHtml(s.name)}</code></td>
+      <td>${escapeHtml(s.description || '')}</td>
+      <td><span class="badge ${s.isEnabled ? 'Active' : 'Revoked'}">${s.isEnabled ? '啟用' : '停用'}</span></td>
+      <td>
+        <div class="actions-bar" style="margin-top: 0;">
+          <button class="btn secondary small" data-testid="edit-scope-btn" type="button">編輯</button>
+          <button class="btn secondary small" data-testid="toggle-scope-btn" type="button">${s.isEnabled ? '停用' : '啟用'}</button>
+          <button class="btn danger small" data-testid="delete-scope-btn" type="button">刪除</button>
+        </div>
+      </td>
     `;
-
-    const tbody = section.querySelector('tbody');
-    for (const s of group.items) {
-      const tr = document.createElement('tr');
-      tr.dataset.testid = `scope-row-${s.name}`;
-      tr.innerHTML = `
-        <td><code>${escapeHtml(s.name)}</code></td>
-        <td>${escapeHtml(s.description || '')}</td>
-        <td><span class="badge ${s.isEnabled ? 'Active' : 'Revoked'}">${s.isEnabled ? '啟用' : '停用'}</span></td>
-        <td>
-          <div class="actions-bar" style="margin-top: 0;">
-            <button class="btn secondary small" data-testid="edit-scope-btn" type="button">編輯</button>
-            <button class="btn secondary small" data-testid="toggle-scope-btn" type="button">${s.isEnabled ? '停用' : '啟用'}</button>
-            <button class="btn danger small" data-testid="delete-scope-btn" type="button">刪除</button>
-          </div>
-        </td>
-      `;
-      tr.querySelector('[data-testid="edit-scope-btn"]').addEventListener('click', () => openEditScopeModal(s));
-      tr.querySelector('[data-testid="toggle-scope-btn"]').addEventListener('click', async () => {
-        await api(`/api/admin/scopes/${s.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ isEnabled: !s.isEnabled })
-        });
-        await Promise.all([loadScopes(), state.selectedSystemId ? loadKeys(state.selectedSystemId) : Promise.resolve()]);
+    tr.querySelector('[data-testid="edit-scope-btn"]').addEventListener('click', () => openEditScopeModal(s));
+    tr.querySelector('[data-testid="toggle-scope-btn"]').addEventListener('click', async () => {
+      await api(`/api/admin/scopes/${s.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isEnabled: !s.isEnabled })
       });
-      tr.querySelector('[data-testid="delete-scope-btn"]').addEventListener('click', () => openDeleteScopeModal(s));
-      tbody.appendChild(tr);
-    }
-
-    container.appendChild(section);
+      await Promise.all([loadScopes(), state.selectedSystemId ? loadKeys(state.selectedSystemId) : Promise.resolve()]);
+    });
+    tr.querySelector('[data-testid="delete-scope-btn"]').addEventListener('click', () => openDeleteScopeModal(s));
+    tbody.appendChild(tr);
   }
+
+  container.appendChild(table);
 }
 
 function openEditScopeModal(scope) {
@@ -500,7 +455,12 @@ function renderIssueScopesCheckboxes(selectedIds = new Set()) {
 }
 
 document.getElementById('open-create-scope-modal-btn').addEventListener('click', () => {
-  renderScopeSystemOptions();
+  if (!state.selectedSystemId) return;
+  const sys = state.systems.find((s) => s.id === state.selectedSystemId);
+  const targetLabel = document.getElementById('scope-target-system');
+  if (targetLabel && sys) {
+    targetLabel.textContent = `所屬系統：${sys.name} (${sys.code})`;
+  }
   document.getElementById('scope-name').value = '';
   document.getElementById('scope-description').value = '';
   document.getElementById('create-scope-modal').classList.remove('hidden');
@@ -512,7 +472,7 @@ document.getElementById('create-scope-cancel-btn').addEventListener('click', () 
 
 document.getElementById('scope-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const systemId = document.getElementById('scope-system').value;
+  const systemId = state.selectedSystemId;
   if (!systemId) return;
   const name = document.getElementById('scope-name').value.trim();
   const description = document.getElementById('scope-description').value.trim();
@@ -523,7 +483,7 @@ document.getElementById('scope-form').addEventListener('submit', async (e) => {
   document.getElementById('create-scope-modal').classList.add('hidden');
   document.getElementById('scope-name').value = '';
   document.getElementById('scope-description').value = '';
-  await Promise.all([loadScopes(), state.selectedSystemId ? loadKeys(state.selectedSystemId) : Promise.resolve()]);
+  await Promise.all([loadScopes(), loadKeys(systemId)]);
 });
 
 function updateAlgorithmUi(algorithm) {
@@ -676,6 +636,10 @@ async function loadKeys(systemId) {
 
 function renderKeys() {
   const container = document.getElementById('keys-list');
+  const countEl = document.getElementById('subtab-keys-count');
+  if (countEl) {
+    countEl.textContent = String(state.keys.length);
+  }
   container.innerHTML = '';
   const systemScopes = state.scopes.filter((x) => x.isEnabled && x.systemId === state.selectedSystemId);
 

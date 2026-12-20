@@ -35,17 +35,18 @@ public sealed class AdminUiSteps(ScenarioState state)
     [When("管理員透過網頁為系統建立 Scope {string} 說明為 {string}")]
     public async Task WhenCreateScopeViaWeb(string name, string description)
     {
-        await Page.GetByTestId("tab-scopes").ClickAsync();
+        await Page.GetByTestId("tab-systems").ClickAsync();
+        await Page.GetByTestId("subtab-scopes").ClickAsync();
         await Page.GetByTestId("open-create-scope-modal-btn").ClickAsync();
         await Assertions.Expect(Page.GetByTestId("create-scope-modal")).ToBeVisibleAsync();
+        await Assertions.Expect(Page.GetByTestId("scope-target-system")).ToContainTextAsync("Web UI 測試系統");
         await Page.GetByTestId("scope-name").FillAsync(name);
         await Page.GetByTestId("scope-description").FillAsync(description);
         await Page.GetByTestId("scope-create-btn").ClickAsync();
         await Assertions.Expect(Page.GetByTestId("create-scope-modal")).ToBeHiddenAsync();
-        var group = Page.GetByTestId("scope-system-group-web-ui-sys");
-        await Assertions.Expect(group).ToBeVisibleAsync();
-        await Assertions.Expect(group).ToContainTextAsync("Web UI 測試系統");
-        await Assertions.Expect(group.GetByTestId($"scope-row-{name}")).ToBeVisibleAsync();
+        var container = Page.GetByTestId("scopes-table-container");
+        await Assertions.Expect(container.GetByTestId($"scope-row-{name}")).ToBeVisibleAsync();
+        await Page.GetByTestId("subtab-keys").ClickAsync();
     }
 
     [When("管理員透過網頁建立系統代碼 {string} 名稱 {string}")]

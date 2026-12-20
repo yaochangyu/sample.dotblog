@@ -219,7 +219,6 @@ app.MapGet("/login", (HttpContext ctx) =>
 
 app.MapGet("/", (HttpContext ctx) => ServeHtml(ctx, "index.html")).RequireAuthorization();
 app.MapGet("/systems", (HttpContext ctx) => ServeHtml(ctx, "index.html")).RequireAuthorization();
-app.MapGet("/scopes", (HttpContext ctx) => ServeHtml(ctx, "index.html")).RequireAuthorization();
 app.MapGet("/audit", (HttpContext ctx) => ServeHtml(ctx, "index.html")).RequireAuthorization();
 app.MapGet("/accounts", (HttpContext ctx) => ServeHtml(ctx, "index.html")).RequireAuthorization(AdminPolicies.SuperAdminOnly);
 app.MapGet("/change-password", (HttpContext ctx) => ServeHtml(ctx, "change-password.html")).RequireAuthorization();
