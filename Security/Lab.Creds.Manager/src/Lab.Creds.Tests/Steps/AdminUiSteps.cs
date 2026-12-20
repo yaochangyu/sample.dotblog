@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Lab.Creds.Tests.Support;
 using Microsoft.Playwright;
 using Reqnroll;
@@ -13,6 +14,7 @@ public sealed class AdminUiSteps(ScenarioState state)
     public async Task GivenOpenAdminHomeShowsLogin()
     {
         await Page.GotoAsync(state.AdminBaseUrl!);
+        await Assertions.Expect(Page).ToHaveURLAsync(new Regex("/login$"));
         await Assertions.Expect(Page.GetByTestId("login-form")).ToBeVisibleAsync();
     }
 

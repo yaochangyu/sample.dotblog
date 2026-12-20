@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>登入 — Lab.Creds.Admin</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <div>
+        <h1>Lab.Creds.Admin</h1>
+        <p class="subtitle">API Key、HMAC / 非對稱簽章與 Scope 管理後台</p>
+      </div>
+    </header>
+
+    <section id="login-section" class="card">
+      <h2>管理員登入</h2>
+      <form id="login-form" data-testid="login-form">
+        <div class="field">
+          <label for="login-username">帳號</label>
+          <input id="login-username" data-testid="login-username" type="text" required autocomplete="username" />
+        </div>
+        <div class="field">
+          <label for="login-password">密碼</label>
+          <input id="login-password" data-testid="login-password" type="password" required autocomplete="current-password" />
+        </div>
+        <p id="login-error" class="error hidden"></p>
+        <button class="btn primary" data-testid="login-submit" type="submit">登入</button>
+      </form>
+    </section>
+  </div>
+
+  <script>
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('login-error');
+      errEl.classList.add('hidden');
+      try {
+        const username = document.getElementById('login-username').value;
+        const password = document.getElementById('login-password').value;
+        const res = await fetch('/api/admin/auth/login', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        });
+        if (!res.ok) {
+          throw new Error('Unauthorized');
+        }
+        window.location.href = '/systems';
+      } catch {
+        errEl.textContent = '帳號或密碼錯誤';
+        errEl.classList.remove('hidden');
+      }
+    });
+  </script>
+</body>
+</html>

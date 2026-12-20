@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Lab.Creds.Admin — 憑證與簽章管理後台</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <div class="container">
@@ -13,31 +13,14 @@
         <h1>Lab.Creds.Admin</h1>
         <p class="subtitle">API Key、HMAC / 非對稱簽章與 Scope 管理後台</p>
       </div>
-      <div id="user-controls" class="hidden">
+      <div id="user-controls">
         <span id="current-user" class="badge"></span>
         <button id="logout-btn" class="btn secondary" type="button">登出</button>
       </div>
     </header>
 
-    <!-- 登入表單 -->
-    <section id="login-section" class="card">
-      <h2>管理員登入</h2>
-      <form id="login-form" data-testid="login-form">
-        <div class="field">
-          <label for="login-username">帳號</label>
-          <input id="login-username" data-testid="login-username" type="text" required autocomplete="username" />
-        </div>
-        <div class="field">
-          <label for="login-password">密碼</label>
-          <input id="login-password" data-testid="login-password" type="password" required autocomplete="current-password" />
-        </div>
-        <p id="login-error" class="error hidden"></p>
-        <button class="btn primary" data-testid="login-submit" type="submit">登入</button>
-      </form>
-    </section>
-
     <!-- 後台工作區 -->
-    <main id="admin-workspace" data-testid="admin-workspace" class="hidden">
+    <main id="admin-workspace" data-testid="admin-workspace">
       <nav class="tabs">
         <button class="tab active" data-tab="systems" data-testid="tab-systems" type="button">系統與金鑰管理</button>
         <button class="tab" data-tab="scopes" data-testid="tab-scopes" type="button">Scope Catalog</button>
@@ -366,6 +349,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=2"></script>
+  <script src="/app.js?v=3"></script>
 </body>
 </html>

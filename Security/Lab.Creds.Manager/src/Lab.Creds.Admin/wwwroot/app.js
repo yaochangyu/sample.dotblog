@@ -14,14 +14,41 @@ const state = {
   auditHasNext: false
 };
 
+function redirectToLogin() {
+  window.location.href = '/login';
+}
+
+function getTabFromPath() {
+  const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+  if (path === '/scopes') return 'scopes';
+  if (path === '/audit') return 'audit';
+  return 'systems';
+}
+
+async function activateTab(tab, pushUrl = true) {
+  const targetPath = `/${tab}`;
+  if (pushUrl && window.location.pathname !== targetPath) {
+    history.pushState({ tab }, '', targetPath);
+  }
+
+  document.querySelectorAll('.tab').forEach((b) => {
+    b.classList.toggle('active', b.dataset.tab === tab);
+  });
+  document.querySelectorAll('.panel').forEach((p) => p.classList.add('hidden'));
+  document.getElementById(`panel-${tab}`).classList.remove('hidden');
+
+  if (tab === 'audit') await loadAuditLogs();
+  if (tab === 'scopes') await loadScopes();
+}
+
 async function api(url, options = {}) {
   const res = await fetch(url, {
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
     ...options
   });
-  if (res.status === 401 && !url.includes('/api/admin/auth/login')) {
-    showLogin();
+  if (res.status === 401) {
+    redirectToLogin();
     throw new Error('Unauthorized');
   }
   if (!res.ok) {
@@ -32,63 +59,29 @@ async function api(url, options = {}) {
   return text ? JSON.parse(text) : null;
 }
 
-function showLogin() {
-  document.getElementById('login-section').classList.remove('hidden');
-  document.getElementById('admin-workspace').classList.add('hidden');
-  document.getElementById('user-controls').classList.add('hidden');
-}
-
-function showWorkspace(username) {
-  document.getElementById('login-section').classList.add('hidden');
-  document.getElementById('admin-workspace').classList.remove('hidden');
-  document.getElementById('user-controls').classList.remove('hidden');
-  document.getElementById('current-user').textContent = username;
-}
-
 async function init() {
   try {
     const me = await api('/api/admin/auth/me');
-    showWorkspace(me.username);
+    document.getElementById('current-user').textContent = me.username;
     await Promise.all([loadSystems(), loadScopes()]);
+    const initialTab = getTabFromPath();
+    await activateTab(initialTab, window.location.pathname === '/');
   } catch {
-    showLogin();
+    redirectToLogin();
   }
 }
 
-document.getElementById('login-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const errEl = document.getElementById('login-error');
-  errEl.classList.add('hidden');
-  try {
-    const username = document.getElementById('login-username').value;
-    const password = document.getElementById('login-password').value;
-    const res = await api('/api/admin/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ username, password })
-    });
-    showWorkspace(res.username);
-    await Promise.all([loadSystems(), loadScopes()]);
-  } catch (err) {
-    errEl.textContent = '帳號或密碼錯誤';
-    errEl.classList.remove('hidden');
-  }
-});
-
 document.getElementById('logout-btn').addEventListener('click', async () => {
   await api('/api/admin/auth/logout', { method: 'POST' });
-  showLogin();
+  redirectToLogin();
 });
 
 document.querySelectorAll('.tab').forEach((btn) => {
-  btn.addEventListener('click', async () => {
-    document.querySelectorAll('.tab').forEach((b) => b.classList.remove('active'));
-    btn.classList.add('active');
-    const tab = btn.dataset.tab;
-    document.querySelectorAll('.panel').forEach((p) => p.classList.add('hidden'));
-    document.getElementById(`panel-${tab}`).classList.remove('hidden');
-    if (tab === 'audit') await loadAuditLogs();
-    if (tab === 'scopes') await loadScopes();
-  });
+  btn.addEventListener('click', () => activateTab(btn.dataset.tab, true));
+});
+
+window.addEventListener('popstate', () => {
+  activateTab(getTabFromPath(), false);
 });
 
 async function loadSystems() {
