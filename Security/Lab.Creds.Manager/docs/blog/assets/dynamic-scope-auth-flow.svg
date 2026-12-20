@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 1000 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="dynamic-scope-auth-flow-title dynamic-scope-auth-flow-desc" id="dynamic-scope-auth-flow-root">
+        <title id="dynamic-scope-auth-flow-title">動態 Scope 授權與資源歸屬（IDOR）檢查流程</title>
+        <desc id="dynamic-scope-auth-flow-desc">Flowchart showing ScopePolicyProvider dynamic policy resolution, ScopeAuthorizationHandler claim verification, OwnerSystemId ownership check, and 403 rejection paths.</desc>
+        <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #dynamic-scope-auth-flow-root { --color-paper:  #f5f5f5;
+      --color-ink:    #2d3142;
+      --color-muted:  #4f5d75;
+      --color-accent: #bf4520;
+      --font-sans:    'Geist', 'Noto Sans TC', system-ui, sans-serif;
+      --font-serif:   'Instrument Serif', 'Noto Serif TC', serif;
+      --font-mono:    'Geist Mono', ui-monospace, monospace; }
+      #dynamic-scope-auth-flow-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #dynamic-scope-auth-flow-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#dynamic-scope-auth-flow-root .diagram-container { overflow-x: visible; }
+}</style>
+          <pattern id="dynamic-scope-auth-flow-dots" width="22" height="22" patternUnits="userSpaceOnUse">
+            <circle cx="1" cy="1" r="0.9" fill="#2d3142" fill-opacity="0.10"/>
+          </pattern>
+          <marker id="dynamic-scope-auth-flow-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/>
+          </marker>
+          <marker id="dynamic-scope-auth-flow-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#bf4520"/>
+          </marker>
+        </defs>
+
+        <!-- Background -->
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+        <rect width="100%" height="100%" fill="url(#dynamic-scope-auth-flow-dots)" opacity="0.55"/>
+
+        <!-- Connectors (drawn before nodes) -->
+        <!-- 1 -> 2 -->
+        <line x1="200" y1="88" x2="200" y2="128" stroke="#bf4520" stroke-width="1.5" marker-end="url(#dynamic-scope-auth-flow-arrow-accent)"/>
+
+        <!-- 2 -> 3 -->
+        <line x1="200" y1="192" x2="200" y2="220" stroke="#bf4520" stroke-width="1.5" marker-end="url(#dynamic-scope-auth-flow-arrow-accent)"/>
+
+        <!-- 3 -> 4 (NO) -->
+        <line x1="332" y1="272" x2="436" y2="272" stroke="#4f5d75" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#dynamic-scope-auth-flow-arrow)"/>
+        <rect x="364" y="258" width="40" height="20" fill="#f5f5f5"/>
+        <text x="384" y="272" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="11" font-weight="600" fill="#4f5d75">否</text>
+
+        <!-- 3 -> 5 (YES) -->
+        <line x1="200" y1="320" x2="200" y2="360" stroke="#bf4520" stroke-width="1.5" marker-end="url(#dynamic-scope-auth-flow-arrow-accent)"/>
+        <rect x="180" y="330" width="40" height="20" fill="#f5f5f5"/>
+        <text x="200" y="344" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="11" font-weight="600" fill="#bf4520">是</text>
+
+        <!-- 5 -> 6 (NO) -->
+        <line x1="332" y1="412" x2="436" y2="412" stroke="#4f5d75" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#dynamic-scope-auth-flow-arrow)"/>
+        <rect x="364" y="398" width="44" height="20" fill="#f5f5f5"/>
+        <text x="386" y="412" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="11" font-weight="600" fill="#4f5d75">不符</text>
+
+        <!-- 5 -> 7 (YES) -->
+        <line x1="200" y1="460" x2="200" y2="500" stroke="#bf4520" stroke-width="1.5" marker-end="url(#dynamic-scope-auth-flow-arrow-accent)"/>
+        <rect x="180" y="470" width="40" height="20" fill="#f5f5f5"/>
+        <text x="200" y="484" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="11" font-weight="600" fill="#bf4520">是</text>
+
+        <!-- Node 1: Start -->
+        <rect x="40" y="36" width="320" height="52" rx="20" fill="#ffffff" stroke="#2d3142" stroke-width="1.5"/>
+        <text x="200" y="58" text-anchor="middle" font-family="'Geist', 'Noto Sans TC', sans-serif" font-size="13" font-weight="600" fill="#2d3142">已驗章請求進入端點</text>
+        <text x="200" y="75" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="10.5" fill="#4f5d75">RequireAuthorization("Scope:orders:write")</text>
+
+        <!-- Node 2: Focal ScopePolicyProvider -->
+        <rect x="40" y="132" width="320" height="60" rx="6" fill="#bf4520" stroke="#bf4520" stroke-width="1.5" fill-opacity="0.08"/>
+        <text x="200" y="156" text-anchor="middle" font-family="'Geist', 'Noto Sans TC', sans-serif" font-size="13" font-weight="600" fill="#bf4520">ScopePolicyProvider 動態解析</text>
+        <text x="200" y="175" text-anchor="middle" font-family="'Geist', 'Noto Sans TC', sans-serif" font-size="11" fill="#4f5d75">攔截 "Scope:" 前綴，免手動 AddPolicy</text>
+
+        <!-- Node 3: Diamond 1 -->
+        <polygon points="200,224 332,272 200,320 68,272" fill="#ffffff" stroke="#2d3142" stroke-width="1.5"/>
+        <text x="200" y="268" text-anchor="middle" font-family="'Geist', 'Noto Sans TC', sans-serif" font-size="12.5" font-weight="600" fill="#2d3142">User 持有對應</text>
+        <text x="200" y="285" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="11.5" fill="#4f5d75">scope Claim？</text>
+
+        <!-- Node 4: 403 insufficient_scope -->
+        <rect x="440" y="248" width="280" height="48" rx="20" fill="#ffffff" stroke="#4f5d75" stroke-width="1.5"/>
+        <text x="580" y="269" text-anchor="middle" font-family="'Geist', 'Noto Sans TC', sans-serif" font-size="13" font-weight="600" fill="#2d3142">403 Forbidden + AuditLog</text>
+        <text x="580" y="286" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="10.5" fill="#4f5d75">insufficient_scope (ScopeDenied)</text>
+
+        <!-- Node 5: Diamond 2 -->
+        <polygon points="200,364 332,412 200,460 68,412" fill="#ffffff" stroke="#2d3142" stroke-width="1.5"/>
+        <text x="200" y="408" text-anchor="middle" font-family="'Geist', 'Noto Sans TC', sans-serif" font-size="12.5" font-weight="600" fill="#2d3142">資源歸屬相符？</text>
+        <text x="200" y="425" text-anchor="middle" font-family="'Geist Mono', monospace" font-size="11" fill="#4f5d75">OwnerSystemId == system_id</text>
+
+        <!-- Node 6: 403 IDOR -->
+        <rect x="440" y="388" width="280" height="48" rx="20" fill="#ffffff" stroke="#4f5d75" stroke-width="1.5"/>
+        <text x="580" y="409" text-anchor="middle" font-family="'Geist', 'Noto Sans TC', sans-serif" font-size="13" font-weight="600" fill="#2d3142">403 Forbidden</text>
+        <text x="580" y="426" text-anchor="middle" font-family="'Geist', 'Noto Sans TC', sans-serif" font-size="11" fill="#4f5d75">阻擋跨系統越權存取 (IDOR)</text>
+
+        <!-- Node 7: End 200 OK -->
+        <rect x="80" y="504" width="240" height="44" rx="20" fill="#ffffff" stroke="#2d3142" stroke-width="1.5"/>
+        <text x="200" y="531" text-anchor="middle" font-family="'Geist', 'Noto Sans TC', sans-serif" font-size="13" font-weight="600" fill="#2d3142">200 OK 執行端點業務邏輯</text>
+
+        <!-- Legend -->
+        <g transform="translate(520, 528)">
+          <rect x="0" y="0" width="16" height="12" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1.5"/>
+          <text x="24" y="10" font-family="'Geist', 'Noto Sans TC', sans-serif" font-size="11" fill="#4f5d75">起訖 / 回應</text>
+          <rect x="112" y="0" width="16" height="12" rx="3" fill="#bf4520" stroke="#bf4520" stroke-width="1.5" fill-opacity="0.08"/>
+          <text x="136" y="10" font-family="'Geist', 'Noto Sans TC', sans-serif" font-size="11" fill="#bf4520">動態 Policy 解析</text>
+          <line x1="256" y1="6" x2="284" y2="6" stroke="#4f5d75" stroke-width="1.5" stroke-dasharray="5,4"/>
+          <text x="292" y="10" font-family="'Geist', 'Noto Sans TC', sans-serif" font-size="11" fill="#4f5d75">授權失敗拒絕</text>
+        </g>
+      </svg>

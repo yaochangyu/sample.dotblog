@@ -65,6 +65,17 @@ public static string _01_組裝CanonicalString(
 
 NOTE：這裡對 Redis 異常採用 Fail-Closed 原則，也就是萬一 Redis 連不上時寧願拒絕請求，也不要讓防重放檢查被繞過。
 
+### 驗章前的金鑰狀態檢查
+
+在進入密碼學驗章之前，`SignatureAuthenticationHandler` 會先透過 `IApiKeyCache` 檢查這把 Key 本身是否合法有效，任一條件不符就會直接回傳 `401`：
+
+1. **Key 是否存在**：查無此 `X-Key-Id` → `invalid_key`。
+2. **所屬系統是否啟用**：系統總開關關閉（`!SystemIsEnabled`）→ `system_disabled`。
+3. **Key 是否已註銷**：狀態為 `Revoked` → `key_revoked`。
+4. **Key 是否已過期**：`ExpiresAt <= now`（包含 Rotate 寬限期到期）→ `key_expired`。
+
+另外在後台頒發或重發非對稱金鑰時，若呼叫端選擇自行貼上公鑰，也會先經由 `ValidatePublicKeyPem` 驗證 SPKI PEM 格式是否符合 `ECDSA-P256` 或 `ED25519`，確保不會把無效的公鑰寫入資料庫。
+
 ---
 
 ## 3. 對稱式 HMAC-SHA256 與非對稱簽章怎麼選？
@@ -80,7 +91,14 @@ NOTE：這裡對 Redis 異常採用 Fail-Closed 原則，也就是萬一 Redis �
 
 以 HMAC-SHA256 來說，伺服器端必須拿得到原始 Secret 才能算出預期雜湊值做比對，所以資料庫不能只存單向 Hash，而是要用 AES-256-GCM 加密儲存。驗章時解密出來計算後，必須使用固定時間比對 `CryptographicOperations.FixedTimeEquals` 避免計時攻擊 (Timing Attack)。
 
-下面是驗證請求簽章的統一入口，演算法一律由伺服器依 `X-Key-Id` 查表決定，不信任呼叫端傳進來的任何演算法參數：
+### API 端怎麼知道這把 Key 是哪一種演算法？
+
+![API 端金鑰狀態檢查與演算法分派流程](assets/key-algorithm-dispatch-flow.svg)
+
+呼叫端**不需要**（也不應該）在 Header 指定演算法。API 收到請求後，處理順序是：
+
+1. 從 `X-Key-Id` 透過 `IApiKeyCache` 優先讀取 Redis 快取（`apikey:{keyId}`），Cache Miss 時再回查 PostgreSQL `ApiKeys` 資料表，取得該 Key 的 `Algorithm`、`EncryptedSecret`、`PublicKeyPem`、`Status` 與 `EnabledScopes`。
+2. 直接以伺服器端記錄的 `apiKey.Algorithm` 進行分派驗章（而不是信任請求 Header 傳來的參數），避免攻擊者發動演算法混淆／降級攻擊。
 
 ```csharp
 // 依資料庫記錄的演算法分派驗章，避免呼叫端指定降級演算法
@@ -103,6 +121,12 @@ public bool _02_驗證請求簽章(
     };
 }
 ```
+
+三種演算法在驗證時的做法各自如下：
+
+- **HMAC-SHA256**：先用 AES-256-GCM（`ISecretProtector.Unprotect`）解密出明文 Secret，重算 `HMACSHA256.HashData`，最後用 `CryptographicOperations.FixedTimeEquals` 做固定時間比對。
+- **ECDSA-P256**：透過 .NET 內建 `ECDsa.Create()` + `ImportFromPem` 載入公鑰，以 SHA-256 與 IEEE P1363 格式（`DSASignatureFormat.IeeeP1363FixedFieldConcatenation`）執行 `VerifyData`。
+- **ED25519**：透過 `NSec.Cryptography` 匯入 SPKI PEM 公鑰（`KeyBlobFormat.PkixPublicKeyText`），再呼叫 `SignatureAlgorithm.Ed25519.Verify` 驗章。
 
 至於非對稱金鑰的頒發方式，可以支援兩種模式：一種是呼叫端自己用 OpenSSL 產出金鑰對，只把公鑰 PEM 貼進管理後台（伺服器完全不碰私鑰）；另一種是由後台代產金鑰對，只將公鑰存進資料庫，私鑰只在頒發當下顯示一次讓對方下載，關閉視窗就再也取不回來。
 
@@ -167,6 +191,68 @@ app.MapDelete("/api/orders/{orderId}", (string orderId, HttpContext ctx) =>
 ```
 
 NOTE：簽章加上 Scope 只能證明「這把 Key 有權呼叫這類端點」，針對特定 ID 的 `PUT`、`PATCH`、`DELETE` 依然要在業務邏輯檢查 `OwnerSystemId`，這樣才能真正防範越權存取 (IDOR)。
+
+### 背後怎麼做到不用每個 Scope 都手動 `AddPolicy`？
+
+![動態 Scope 授權與資源歸屬（IDOR）檢查流程](assets/dynamic-scope-auth-flow.svg)
+
+在 ASP.NET Core 中，端點只要寫了 `.RequireAuthorization("Scope:orders:write")`，預設的授權機制就會去尋找「事先註冊好」的同名 Policy；要是沒註冊，執行到該端點就會直接拋出 `InvalidOperationException`（找不到 Policy）。如果每個 Scope（`orders:read`、`orders:write`、`orders:delete` 等）都要在 `Program.cs` 手動寫一次 `options.AddPolicy(...)`，後續只要在後台新增 Scope，前台就得跟著改程式、很容易漏掉。
+
+這裡透過自訂 `ScopePolicyProvider` 與 `ScopeAuthorizationHandler` 來動態解析：只要 Policy 名稱以 `Scope:` 開頭，就在執行期現場組出 `AuthorizationPolicy`，拆出後面的 Scope 名稱並比對 `ClaimsPrincipal` 裡的 `scope` Claim（非 `Scope:` 開頭的 Policy 仍照常交回 `base.GetPolicyAsync` 處理；若是 MVC Controller 也可以直接掛 `[RequireScope("orders:write")]`）：
+
+```csharp
+// 攔截 "Scope:xxx" 動態建立 Policy，免去在 Program.cs 逐一註冊
+public sealed class ScopePolicyProvider(IOptions<AuthorizationOptions> options)
+    : DefaultAuthorizationPolicyProvider(options)
+{
+    public const string PolicyPrefix = "Scope:";
+
+    public override Task<AuthorizationPolicy?> GetPolicyAsync(string policyName)
+    {
+        if (policyName.StartsWith(PolicyPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var scope = policyName[PolicyPrefix.Length..];
+            var policy = new AuthorizationPolicyBuilder(SignatureAuthenticationHandler.SchemeName)
+                .RequireAuthenticatedUser()
+                .AddRequirements(new ScopeRequirement(scope))
+                .Build();
+            return Task.FromResult<AuthorizationPolicy?>(policy);
+        }
+
+        return base.GetPolicyAsync(policyName);
+    }
+}
+```
+
+---
+
+## 6. 管理後台實作 (`Lab.Creds.Admin`)
+
+前面談到的金鑰頒發、輪替、Scope 控管與稽核追蹤，全部整合在同源託管的 `Lab.Creds.Admin` 管理後台（HttpOnly Cookie 驗證，並將系統／Key／Scope 操作與帳號權限分開控管）。
+
+#### 1. 登入與帳號管理 (`/login`、`/accounts`)
+
+後台支援資料庫帳號管理，分為 `SuperAdmin`（含帳號管理）、`Admin`（系統與金鑰管理）與 `Viewer`（唯讀檢視）三種角色；密碼採用 180 天效期政策（到期前 14 天提示），首次登入或被重設密碼後會強制要求變更密碼，停用或重設密碼時透過 `SecurityStamp` 即時踢出舊登入階段。
+
+![後台管理員登入畫面](assets/admin-login.png)
+
+![帳號清單與角色、密碼到期狀態](assets/admin-accounts.png)
+
+#### 2. 系統、API Key 與 Scope 管理 (`/systems`)
+
+左側列出所有呼叫端系統，選定系統後右側透過 **`API Keys`** 與 **`Scopes`** 子分頁切換：
+- **API Keys 子分頁**：清楚標示每把 Key 的演算法（`HMAC-SHA256` / `ECDSA-P256` / `ED25519`）、憑證提示、使用對象（`Owner`）、聯繫方式（`Contact`）與已授權 Scopes；點選「編輯」即可在單一視窗調整使用對象、聯繫方式與 Scopes（變更後立即清除 Redis 快取，無須重發 Key）。
+- **Scopes 子分頁**：集中維護該系統的 Scope 目錄（新增、編輯、啟停與刪除）。
+
+![系統管理與 API Keys 子分頁](assets/admin-systems-keys.png)
+
+![系統管理與 Scopes 子分頁](assets/admin-systems-scopes.png)
+
+#### 3. 稽核紀錄 (`/audit`)
+
+所有後台管理異動（建系統、發 Key、重發、註銷、編輯資訊與 Scopes、帳號變更、登入失敗）以及前台識別到合法 `KeyId` 的授權失敗（`AuthFailed`、`ScopeDenied`）都會寫入 `AuditLogs`，支援依操作類型篩選與雙向 Keyset Cursor 分頁。
+
+![稽核紀錄與雙向游標分頁](assets/admin-audit.png)
 
 ---
 
