@@ -84,6 +84,11 @@ input, select, textarea {
 .checkbox-item input { width: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
 th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }
+#scopes-grouped-container table { table-layout: fixed; }
+#scopes-grouped-container th:nth-child(1), #scopes-grouped-container td:nth-child(1) { width: 28%; word-break: break-word; }
+#scopes-grouped-container th:nth-child(2), #scopes-grouped-container td:nth-child(2) { width: 34%; word-break: break-word; }
+#scopes-grouped-container th:nth-child(3), #scopes-grouped-container td:nth-child(3) { width: 12%; }
+#scopes-grouped-container th:nth-child(4), #scopes-grouped-container td:nth-child(4) { width: 26%; }
 .table-scroll {
   max-height: 60vh;
   overflow-y: auto;
@@ -103,6 +108,7 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border);
 .modal {
   position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5);
   display: flex; align-items: center; justify-content: center; padding: 20px;
+  z-index: 1000;
 }
 .modal-content {
   background: #fff; border-radius: 8px; padding: 20px; max-width: 600px; width: 100%;
@@ -113,3 +119,46 @@ th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border);
 }
 .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
 .actions-bar { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.user-menu-wrapper { position: relative; }
+.user-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 200px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  padding: 6px;
+  z-index: 900;
+}
+.user-menu-meta {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.user-menu-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.88rem;
+  border-radius: 6px;
+  cursor: pointer;
+  text-decoration: none;
+}
+.user-menu-item:hover { background: var(--bg); }
+.viewer-mode #open-create-system-modal-btn,
+.viewer-mode #edit-system-btn,
+.viewer-mode #open-issue-key-modal-btn,
+.viewer-mode #open-create-scope-modal-btn,
+.viewer-mode #panel-systems .actions-bar,
+.viewer-mode #panel-scopes .actions-bar button {
+  display: none;
+}

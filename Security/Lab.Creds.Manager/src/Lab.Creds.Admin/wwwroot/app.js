@@ -1,11 +1,14 @@
 const state = {
+  currentUser: null,
   systems: [],
   scopes: [],
+  accounts: [],
   selectedSystemId: null,
   keys: [],
   pendingKeyId: null,
   pendingScopeId: null,
   pendingSystemId: null,
+  pendingAccountId: null,
   rotateKeyId: null,
   auditPageSize: 20,
   auditPrevCursor: null,
@@ -13,6 +16,14 @@ const state = {
   auditHasPrev: false,
   auditHasNext: false
 };
+
+function isSuperAdmin() {
+  return state.currentUser?.role === 'SuperAdmin';
+}
+
+function isAdminOrSuper() {
+  return state.currentUser?.role === 'SuperAdmin' || state.currentUser?.role === 'Admin';
+}
 
 function redirectToLogin() {
   window.location.href = '/login';
@@ -22,10 +33,14 @@ function getTabFromPath() {
   const path = window.location.pathname.replace(/\/+$/, '').toLowerCase();
   if (path === '/scopes') return 'scopes';
   if (path === '/audit') return 'audit';
+  if (path === '/accounts' && isSuperAdmin()) return 'accounts';
   return 'systems';
 }
 
 async function activateTab(tab, pushUrl = true) {
+  if (tab === 'accounts' && !isSuperAdmin()) {
+    tab = 'systems';
+  }
   const targetPath = `/${tab}`;
   if (pushUrl && window.location.pathname !== targetPath) {
     history.pushState({ tab }, '', targetPath);
@@ -39,6 +54,7 @@ async function activateTab(tab, pushUrl = true) {
 
   if (tab === 'audit') await loadAuditLogs();
   if (tab === 'scopes') await loadScopes();
+  if (tab === 'accounts') await loadAccounts();
 }
 
 async function api(url, options = {}) {
@@ -53,6 +69,10 @@ async function api(url, options = {}) {
   }
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
+    if (res.status === 403 && (err.code === 'PASSWORD_EXPIRED' || err.code === 'PASSWORD_CHANGE_REQUIRED')) {
+      window.location.href = '/change-password';
+      throw new Error(err.error || 'Password change required');
+    }
     throw new Error(err.error || `HTTP ${res.status}`);
   }
   const text = await res.text();
@@ -62,7 +82,28 @@ async function api(url, options = {}) {
 async function init() {
   try {
     const me = await api('/api/admin/auth/me');
-    document.getElementById('current-user').textContent = me.username;
+    if (me.passwordChangeRequired || me.passwordExpired || me.mustChangePassword) {
+      window.location.href = '/change-password';
+      return;
+    }
+    state.currentUser = me;
+    document.getElementById('current-user').textContent = me.displayName || me.username;
+    document.getElementById('user-menu-username').textContent = `帳號：${me.username}`;
+    document.getElementById('current-role').textContent = me.role;
+    document.getElementById('user-menu-expiry').textContent =
+      `密碼剩餘 ${me.daysUntilPasswordExpiry} 天`;
+    document.getElementById('tab-accounts').classList.toggle('hidden', !isSuperAdmin());
+    document.body.classList.toggle('viewer-mode', !isAdminOrSuper());
+
+    const banner = document.getElementById('password-expiry-banner');
+    if (me.passwordExpiryWarning) {
+      document.getElementById('password-expiry-banner-text').textContent =
+        `提醒：您的密碼將於 ${me.daysUntilPasswordExpiry} 天後到期（超過 180 天將強制變更）。`;
+      banner.classList.remove('hidden');
+    } else {
+      banner.classList.add('hidden');
+    }
+
     await Promise.all([loadSystems(), loadScopes()]);
     const initialTab = getTabFromPath();
     await activateTab(initialTab, window.location.pathname === '/');
@@ -70,6 +111,22 @@ async function init() {
     redirectToLogin();
   }
 }
+
+const userMenuBtn = document.getElementById('current-user-btn');
+const userMenu = document.getElementById('user-menu');
+
+userMenuBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const isHidden = userMenu.classList.toggle('hidden');
+  userMenuBtn.setAttribute('aria-expanded', String(!isHidden));
+});
+
+document.addEventListener('click', (e) => {
+  if (!userMenu.contains(e.target) && e.target !== userMenuBtn) {
+    userMenu.classList.add('hidden');
+    userMenuBtn.setAttribute('aria-expanded', 'false');
+  }
+});
 
 document.getElementById('logout-btn').addEventListener('click', async () => {
   await api('/api/admin/auth/logout', { method: 'POST' });
@@ -145,6 +202,7 @@ function renderSystems() {
       <div class="actions-bar">
         <button class="btn secondary small" data-testid="system-toggle-btn" type="button">${sys.isEnabled ? '停用' : '啟用'}</button>
         <button class="btn secondary small" data-testid="system-edit-btn" type="button">編輯</button>
+        <button class="btn danger small" data-testid="system-delete-btn" type="button">刪除</button>
       </div>
     `;
     div.querySelector('[data-testid="system-toggle-btn"]').addEventListener('click', async (e) => {
@@ -158,6 +216,10 @@ function renderSystems() {
     div.querySelector('[data-testid="system-edit-btn"]').addEventListener('click', (e) => {
       e.stopPropagation();
       openEditSystemModal(sys);
+    });
+    div.querySelector('[data-testid="system-delete-btn"]').addEventListener('click', (e) => {
+      e.stopPropagation();
+      openDeleteSystemModal(sys);
     });
     div.addEventListener('click', () => selectSystem(sys.id));
     container.appendChild(div);
@@ -174,6 +236,39 @@ async function selectSystem(systemId) {
   renderIssueScopesCheckboxes();
   await loadKeys(systemId);
 }
+
+function openDeleteSystemModal(sys) {
+  if (!sys) return;
+  state.pendingSystemId = sys.id;
+  setElementError('delete-system-error', '');
+  document.getElementById('delete-system-name').textContent = `${sys.name} (${sys.code})`;
+  document.getElementById('delete-system-modal').classList.remove('hidden');
+}
+
+document.getElementById('delete-system-cancel-btn').addEventListener('click', () => {
+  document.getElementById('delete-system-modal').classList.add('hidden');
+  state.pendingSystemId = null;
+});
+
+document.getElementById('delete-system-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!state.pendingSystemId) return;
+  setElementError('delete-system-error', '');
+  try {
+    const deletedId = state.pendingSystemId;
+    await api(`/api/admin/systems/${deletedId}`, { method: 'DELETE' });
+    document.getElementById('delete-system-modal').classList.add('hidden');
+    state.pendingSystemId = null;
+    if (state.selectedSystemId === deletedId) {
+      state.selectedSystemId = null;
+      document.getElementById('key-panel').classList.add('hidden');
+      document.getElementById('no-system-selected').classList.remove('hidden');
+    }
+    await Promise.all([loadSystems(), loadScopes()]);
+  } catch (err) {
+    setElementError('delete-system-error', err.message);
+  }
+});
 
 function openEditSystemModal(sys) {
   if (!sys) return;
@@ -218,22 +313,41 @@ document.getElementById('edit-system-form').addEventListener('submit', async (e)
   }
 });
 
+document.getElementById('open-create-system-modal-btn').addEventListener('click', () => {
+  document.getElementById('system-form').reset();
+  setElementError('create-system-error', '');
+  document.getElementById('create-system-modal').classList.remove('hidden');
+});
+
+document.getElementById('create-system-cancel-btn').addEventListener('click', () => {
+  document.getElementById('create-system-modal').classList.add('hidden');
+});
+
 document.getElementById('system-form').addEventListener('submit', async (e) => {
   e.preventDefault();
+  setElementError('create-system-error', '');
   const code = document.getElementById('system-code').value.trim();
   const name = document.getElementById('system-name').value.trim();
-  await api('/api/admin/systems', {
-    method: 'POST',
-    body: JSON.stringify({ code, name, description: '' })
-  });
-  e.target.reset();
-  await loadSystems();
+  try {
+    await api('/api/admin/systems', {
+      method: 'POST',
+      body: JSON.stringify({ code, name, description: '' })
+    });
+    e.target.reset();
+    document.getElementById('create-system-modal').classList.add('hidden');
+    await loadSystems();
+  } catch (err) {
+    setElementError('create-system-error', err.message);
+  }
 });
 
 async function loadScopes() {
   state.scopes = await api('/api/admin/scopes');
   renderScopesTable();
   renderIssueScopesCheckboxes();
+  if (state.selectedSystemId) {
+    renderKeys();
+  }
 }
 
 document.getElementById('scope-system-filter').addEventListener('change', renderScopesTable);
@@ -445,14 +559,43 @@ document.querySelectorAll('input[name="asym-source"]').forEach((radio) => {
   });
 });
 
+function updateRotateGraceHint() {
+  const hintEl = document.getElementById('rotate-grace-hint');
+  if (!hintEl) return;
+  const seconds = Math.max(0, Number(document.getElementById('rotate-grace-seconds').value || 0));
+  if (seconds === 0) {
+    hintEl.textContent = '目前設定：立即失效';
+    return;
+  }
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
+  const mins = Math.floor((seconds % 3600) / 60);
+  const parts = [];
+  if (days > 0) parts.push(`${days} 天`);
+  if (hours > 0) parts.push(`${hours} 小時`);
+  if (mins > 0) parts.push(`${mins} 分鐘`);
+  const rem = seconds % 60;
+  if (rem > 0 || parts.length === 0) parts.push(`${rem} 秒`);
+  hintEl.textContent = `換算時間：${parts.join(' ')}`;
+}
+
+document.getElementById('rotate-grace-seconds').addEventListener('input', updateRotateGraceHint);
+
 function openKeyModal(rotateTarget = null) {
   if (!state.selectedSystemId) return;
   const isRotate = Boolean(rotateTarget);
   state.rotateKeyId = isRotate ? rotateTarget.keyId : null;
 
+  const targetSystem = state.systems.find((s) => s.id === state.selectedSystemId);
+  const systemLabel = targetSystem ? `${targetSystem.name} (${targetSystem.code})` : '';
+
   document.getElementById('issue-key-modal-title').textContent = isRotate
     ? `重發 Key（Rotate）：${rotateTarget.keyId}`
-    : '頒發新 Key';
+    : (systemLabel ? `頒發新 Key — ${systemLabel}` : '頒發新 Key');
+  const targetSystemEl = document.getElementById('issue-key-target-system');
+  if (targetSystemEl) {
+    targetSystemEl.textContent = systemLabel ? `授權對象系統：${systemLabel}` : '';
+  }
   document.getElementById('issue-key-submit-btn').textContent = isRotate ? '確認重發' : '頒發 Key';
 
   const algSelect = document.getElementById('key-algorithm');
@@ -465,6 +608,7 @@ function openKeyModal(rotateTarget = null) {
   if (isRotate) {
     graceBox.classList.remove('hidden');
     graceInput.value = '86400';
+    updateRotateGraceHint();
     graceInput.required = true;
   } else {
     graceBox.classList.add('hidden');
@@ -550,7 +694,10 @@ function renderKeys() {
       </div>
       <div class="muted">演算法: ${escapeHtml(k.algorithm)} · 憑證: <span data-testid="key-hint">${escapeHtml(hintText)}</span></div>
       <div class="field" style="margin-top: 8px; margin-bottom: 4px;">
-        <span class="muted">Scopes：</span>
+        <div class="row-between">
+          <span class="muted">Scopes：</span>
+          ${!isRevoked && systemScopes.length > 0 ? `<button class="btn primary small" data-testid="save-key-scopes-btn" type="button" disabled>儲存 Scopes</button>` : ''}
+        </div>
         <div class="checkbox-group" data-testid="key-scopes-inline" style="margin-top: 4px;"></div>
       </div>
       <div class="actions-bar">
@@ -565,9 +712,18 @@ function renderKeys() {
     `;
 
     const scopesBox = div.querySelector('[data-testid="key-scopes-inline"]');
+    const saveScopesBtn = div.querySelector('[data-testid="save-key-scopes-btn"]');
     if (systemScopes.length === 0) {
       scopesBox.innerHTML = '<span class="muted">（此系統尚未建立可用的 Scope）</span>';
     } else {
+      const updateSaveButtonState = () => {
+        if (!saveScopesBtn) return;
+        const checkedIds = new Set(Array.from(scopesBox.querySelectorAll('input:checked')).map((el) => el.value));
+        const hasChanges = checkedIds.size !== currentIds.size
+          || Array.from(checkedIds).some((id) => !currentIds.has(id));
+        saveScopesBtn.disabled = !hasChanges;
+      };
+
       for (const s of systemScopes) {
         const label = document.createElement('label');
         label.className = 'checkbox-item';
@@ -578,16 +734,21 @@ function renderKeys() {
           <span>${escapeHtml(s.name)}</span>
         `;
         if (!isRevoked) {
-          label.querySelector('input').addEventListener('change', async () => {
-            const scopeIds = Array.from(scopesBox.querySelectorAll('input:checked')).map((el) => el.value);
-            await api(`/api/admin/keys/${k.keyId}/scopes`, {
-              method: 'PUT',
-              body: JSON.stringify({ scopeIds })
-            });
-            await loadKeys(state.selectedSystemId);
-          });
+          label.querySelector('input').addEventListener('change', updateSaveButtonState);
         }
         scopesBox.appendChild(label);
+      }
+
+      if (saveScopesBtn) {
+        saveScopesBtn.addEventListener('click', async () => {
+          const scopeIds = Array.from(scopesBox.querySelectorAll('input:checked')).map((el) => el.value);
+          saveScopesBtn.disabled = true;
+          await api(`/api/admin/keys/${k.keyId}/scopes`, {
+            method: 'PUT',
+            body: JSON.stringify({ scopeIds })
+          });
+          await loadKeys(state.selectedSystemId);
+        });
       }
     }
 
@@ -604,8 +765,39 @@ function renderKeys() {
     const activateBtn = div.querySelector('[data-testid="activate-key-btn"]');
     if (activateBtn) {
       activateBtn.addEventListener('click', async () => {
-        await api(`/api/admin/keys/${k.keyId}/activate`, { method: 'POST' });
+        const res = await api(`/api/admin/keys/${k.keyId}/activate`, { method: 'POST' });
         await loadKeys(state.selectedSystemId);
+        document.getElementById('activate-result-key-id').textContent = res.keyId;
+        document.getElementById('copy-activate-key-id-btn').textContent = '複製 KeyId';
+
+        const descEl = document.getElementById('activate-result-desc');
+        const credBox = document.getElementById('activate-result-cred-box');
+        const credLabel = document.getElementById('activate-result-cred-label');
+        const credValue = document.getElementById('activate-result-cred-value');
+        const copyCredBtn = document.getElementById('copy-activate-cred-btn');
+
+        if (res.secret) {
+          descEl.textContent = '此為 HMAC-SHA256 對稱式 Secret，本次顯示已寫入稽核紀錄（KeySecretRevealed）。';
+          credLabel.textContent = 'Secret（明文）';
+          credValue.textContent = res.secret;
+          copyCredBtn.textContent = '複製 Secret';
+          credBox.classList.remove('hidden');
+          copyCredBtn.classList.remove('hidden');
+        } else if (res.publicKeyPem) {
+          descEl.textContent = '此為非對稱式金鑰，系統僅儲存公鑰不儲存私鑰；若呼叫端遺失私鑰，請改用「重發 (Rotate)」。';
+          credLabel.textContent = 'Public Key PEM（公鑰）';
+          credValue.textContent = res.publicKeyPem;
+          copyCredBtn.textContent = '複製公鑰';
+          credBox.classList.remove('hidden');
+          copyCredBtn.classList.remove('hidden');
+        } else {
+          descEl.textContent = '此 Key 已恢復啟用。';
+          credValue.textContent = '';
+          credBox.classList.add('hidden');
+          copyCredBtn.classList.add('hidden');
+        }
+
+        document.getElementById('activate-result-modal').classList.remove('hidden');
       });
     }
 
@@ -669,6 +861,23 @@ function openRevokeModal(keyId) {
   document.getElementById('revoke-reason').value = 'Revoked by admin';
   document.getElementById('revoke-modal').classList.remove('hidden');
 }
+
+document.getElementById('copy-activate-key-id-btn').addEventListener('click', async (e) => {
+  const keyId = document.getElementById('activate-result-key-id').textContent;
+  await navigator.clipboard.writeText(keyId);
+  e.currentTarget.textContent = '已複製';
+});
+
+document.getElementById('copy-activate-cred-btn').addEventListener('click', async (e) => {
+  const val = document.getElementById('activate-result-cred-value').textContent;
+  await navigator.clipboard.writeText(val);
+  e.currentTarget.textContent = '已複製';
+});
+
+document.getElementById('close-activate-result-modal-btn').addEventListener('click', () => {
+  document.getElementById('activate-result-cred-value').textContent = '';
+  document.getElementById('activate-result-modal').classList.add('hidden');
+});
 
 document.getElementById('revoke-cancel-btn').addEventListener('click', () => {
   document.getElementById('revoke-modal').classList.add('hidden');
@@ -819,6 +1028,202 @@ async function loadAuditLogs(cursor = null, direction = 'next') {
   document.getElementById('audit-prev-btn').disabled = !state.auditHasPrev;
   document.getElementById('audit-next-btn').disabled = !state.auditHasNext;
 }
+
+// ---------- 帳號管理（Admin） ----------
+function setElementError(elementId, message) {
+  const el = document.getElementById(elementId);
+  if (!el) return;
+  if (message) {
+    el.textContent = message;
+    el.classList.remove('hidden');
+  } else {
+    el.textContent = '';
+    el.classList.add('hidden');
+  }
+}
+
+function setAccountsError(message) {
+  setElementError('accounts-error', message);
+}
+
+async function loadAccounts() {
+  if (!isSuperAdmin()) return;
+  setAccountsError('');
+  state.accounts = await api('/api/admin/accounts');
+  renderAccounts();
+}
+
+function renderAccounts() {
+  const tbody = document.getElementById('accounts-table-body');
+  if (!tbody) return;
+  tbody.innerHTML = '';
+
+  for (const acc of state.accounts) {
+    const tr = document.createElement('tr');
+    tr.dataset.testid = `account-row-${acc.username}`;
+    const isSelf = acc.username === state.currentUser?.username;
+    const statusBadge = acc.isEnabled
+      ? '<span class="badge Active">啟用</span>'
+      : '<span class="badge Revoked">停用</span>';
+    const roleBadge = `<span class="badge">${escapeHtml(acc.role)}</span>`;
+    const toggleLabel = acc.isEnabled ? '停用' : '啟用';
+    let expiryBadge;
+    if (acc.mustChangePassword) {
+      expiryBadge = '<span class="badge Revoked">待變更密碼</span>';
+    } else if (acc.passwordExpired) {
+      expiryBadge = '<span class="badge Revoked">已過期</span>';
+    } else if (acc.passwordExpiryWarning) {
+      expiryBadge = `<span class="badge">${acc.daysUntilPasswordExpiry} 天後到期</span>`;
+    } else {
+      expiryBadge = `<span>${acc.daysUntilPasswordExpiry} 天</span>`;
+    }
+
+    tr.innerHTML = `
+      <td><code>${escapeHtml(acc.username)}</code></td>
+      <td>${escapeHtml(acc.displayName)}</td>
+      <td>${roleBadge}</td>
+      <td>${statusBadge}</td>
+      <td>${expiryBadge}</td>
+      <td>${new Date(acc.createdAt).toLocaleString()}</td>
+      <td>
+        <div class="actions-bar" style="margin-top: 0;">
+          <button class="btn secondary small" data-action="edit" data-id="${acc.id}" data-testid="edit-account-btn-${escapeHtml(acc.username)}" type="button">編輯</button>
+          <button class="btn secondary small" data-action="reset-pwd" data-id="${acc.id}" data-testid="reset-password-btn-${escapeHtml(acc.username)}" type="button">重設密碼</button>
+          <button class="btn ${acc.isEnabled ? 'danger' : 'secondary'} small" data-action="toggle" data-id="${acc.id}" data-testid="toggle-account-btn-${escapeHtml(acc.username)}" type="button" ${isSelf ? 'disabled' : ''}>${toggleLabel}</button>
+        </div>
+      </td>
+    `;
+
+    tr.querySelector('[data-action="edit"]').addEventListener('click', () => openEditAccountModal(acc));
+    tr.querySelector('[data-action="reset-pwd"]').addEventListener('click', () => openResetPasswordModal(acc));
+    tr.querySelector('[data-action="toggle"]').addEventListener('click', async () => {
+      try {
+        await api(`/api/admin/accounts/${acc.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ isEnabled: !acc.isEnabled })
+        });
+        await loadAccounts();
+      } catch (err) {
+        setAccountsError(err.message);
+      }
+    });
+
+    tbody.appendChild(tr);
+  }
+}
+
+document.getElementById('open-create-account-modal-btn').addEventListener('click', () => {
+  document.getElementById('create-account-form').reset();
+  setElementError('create-account-error', '');
+  document.getElementById('create-account-modal').classList.remove('hidden');
+});
+
+document.getElementById('create-account-cancel-btn').addEventListener('click', () => {
+  document.getElementById('create-account-modal').classList.add('hidden');
+});
+
+function showTempPasswordModal(title, username, tempPassword) {
+  document.getElementById('temp-password-title').textContent = title;
+  document.getElementById('temp-password-username').textContent = username;
+  document.getElementById('temp-password-value').textContent = tempPassword;
+  document.getElementById('temp-password-modal').classList.remove('hidden');
+}
+
+document.getElementById('copy-temp-password-btn').addEventListener('click', async () => {
+  const text = document.getElementById('temp-password-value').textContent;
+  await navigator.clipboard.writeText(text);
+});
+
+document.getElementById('close-temp-password-modal-btn').addEventListener('click', () => {
+  document.getElementById('temp-password-value').textContent = '';
+  document.getElementById('temp-password-modal').classList.add('hidden');
+});
+
+document.getElementById('create-account-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  setElementError('create-account-error', '');
+  try {
+    const created = await api('/api/admin/accounts', {
+      method: 'POST',
+      body: JSON.stringify({
+        username: document.getElementById('account-username').value.trim(),
+        displayName: document.getElementById('account-display-name').value.trim(),
+        role: document.getElementById('account-role').value
+      })
+    });
+    document.getElementById('create-account-modal').classList.add('hidden');
+    await loadAccounts();
+    showTempPasswordModal('帳號已建立 — 一次性臨時密碼', created.username, created.temporaryPassword);
+  } catch (err) {
+    setElementError('create-account-error', err.message);
+  }
+});
+
+function openEditAccountModal(acc) {
+  state.pendingAccountId = acc.id;
+  setElementError('edit-account-error', '');
+  document.getElementById('edit-account-username').textContent = acc.username;
+  document.getElementById('edit-account-display-name').value = acc.displayName;
+  document.getElementById('edit-account-role').value = acc.role;
+  const isSelf = acc.username === state.currentUser?.username;
+  document.getElementById('edit-account-role').disabled = isSelf;
+  document.getElementById('edit-account-modal').classList.remove('hidden');
+}
+
+document.getElementById('edit-account-cancel-btn').addEventListener('click', () => {
+  document.getElementById('edit-account-modal').classList.add('hidden');
+  state.pendingAccountId = null;
+});
+
+document.getElementById('edit-account-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!state.pendingAccountId) return;
+  setElementError('edit-account-error', '');
+  try {
+    const roleSelect = document.getElementById('edit-account-role');
+    await api(`/api/admin/accounts/${state.pendingAccountId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        displayName: document.getElementById('edit-account-display-name').value.trim(),
+        role: roleSelect.disabled ? undefined : roleSelect.value
+      })
+    });
+    document.getElementById('edit-account-modal').classList.add('hidden');
+    state.pendingAccountId = null;
+    await loadAccounts();
+  } catch (err) {
+    setElementError('edit-account-error', err.message);
+  }
+});
+
+function openResetPasswordModal(acc) {
+  state.pendingAccountId = acc.id;
+  setElementError('reset-password-error', '');
+  document.getElementById('reset-password-username').textContent = acc.username;
+  document.getElementById('reset-password-modal').classList.remove('hidden');
+}
+
+document.getElementById('reset-password-cancel-btn').addEventListener('click', () => {
+  document.getElementById('reset-password-modal').classList.add('hidden');
+  state.pendingAccountId = null;
+});
+
+document.getElementById('reset-password-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!state.pendingAccountId) return;
+  setElementError('reset-password-error', '');
+  try {
+    const res = await api(`/api/admin/accounts/${state.pendingAccountId}/reset-password`, {
+      method: 'POST'
+    });
+    document.getElementById('reset-password-modal').classList.add('hidden');
+    state.pendingAccountId = null;
+    await loadAccounts();
+    showTempPasswordModal('密碼已重設 — 一次性臨時密碼', res.username, res.temporaryPassword);
+  } catch (err) {
+    setElementError('reset-password-error', err.message);
+  }
+});
 
 function escapeHtml(str) {
   return String(str ?? '')

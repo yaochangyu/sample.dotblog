@@ -1,4 +1,7 @@
+using Lab.Creds.Admin.Services;
 using Lab.Creds.Core.Data;
+using Lab.Creds.Core.Entities;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using StackExchange.Redis;
 using Testcontainers.PostgreSql;
@@ -50,7 +53,15 @@ public sealed class ContainersFixture : IAsyncLifetime
 
         await using var db = new CredsDbContext(options);
         await db.Database.ExecuteSqlRawAsync(
-            """TRUNCATE TABLE "AuditLogs", "ApiKeyScopes", "ApiKeys", "Scopes", "Systems" RESTART IDENTITY CASCADE;""");
+            """TRUNCATE TABLE "AuditLogs", "ApiKeyScopes", "ApiKeys", "Scopes", "Systems", "AdminUsers" RESTART IDENTITY CASCADE;""");
+
+        await AdminUserSeeder.EnsureSeedAdminAsync(
+            db,
+            new PasswordHasher<AdminUser>(),
+            AdminUsername,
+            AdminPassword,
+            TimeProvider,
+            mustChangePassword: false);
 
         await using var mux = await ConnectionMultiplexer.ConnectAsync($"{RedisConnectionString},allowAdmin=true");
         foreach (var endpoint in mux.GetEndPoints())

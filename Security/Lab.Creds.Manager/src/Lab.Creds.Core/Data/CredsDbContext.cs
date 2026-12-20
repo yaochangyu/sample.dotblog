@@ -13,6 +13,7 @@ public class CredsDbContext(DbContextOptions<CredsDbContext> options) : DbContex
     public DbSet<Scope> Scopes => Set<Scope>();
     public DbSet<ApiKeyScope> ApiKeyScopes => Set<ApiKeyScope>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<AdminUser> AdminUsers => Set<AdminUser>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -84,6 +85,18 @@ public class CredsDbContext(DbContextOptions<CredsDbContext> options) : DbContex
             entity.Property(x => x.Actor).HasMaxLength(64).IsRequired();
             entity.Property(x => x.DetailJson).HasColumnType("jsonb").IsRequired();
             entity.HasIndex(x => new { x.CreatedAt, x.Id });
+        });
+
+        modelBuilder.Entity<AdminUser>(entity =>
+        {
+            entity.ToTable("AdminUsers");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Username).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.DisplayName).HasMaxLength(128).IsRequired();
+            entity.Property(x => x.PasswordHash).HasMaxLength(512).IsRequired();
+            entity.Property(x => x.SecurityStamp).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.Role).HasMaxLength(24).IsRequired();
+            entity.HasIndex(x => x.Username).IsUnique();
         });
     }
 }

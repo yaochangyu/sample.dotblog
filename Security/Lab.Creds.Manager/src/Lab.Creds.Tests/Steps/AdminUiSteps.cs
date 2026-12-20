@@ -52,9 +52,12 @@ public sealed class AdminUiSteps(ScenarioState state)
     public async Task WhenCreateSystemViaWeb(string code, string name)
     {
         await Page.GetByTestId("tab-systems").ClickAsync();
+        await Page.GetByTestId("open-create-system-modal-btn").ClickAsync();
+        await Assertions.Expect(Page.GetByTestId("create-system-modal")).ToBeVisibleAsync();
         await Page.GetByTestId("system-code").FillAsync(code);
         await Page.GetByTestId("system-name").FillAsync(name);
         await Page.GetByTestId("system-create-btn").ClickAsync();
+        await Assertions.Expect(Page.GetByTestId("create-system-modal")).ToBeHiddenAsync();
         var row = Page.GetByTestId($"system-row-{code}");
         await Assertions.Expect(row).ToBeVisibleAsync();
         await row.ClickAsync();

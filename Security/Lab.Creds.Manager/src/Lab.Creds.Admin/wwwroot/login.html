@@ -49,7 +49,10 @@
         if (!res.ok) {
           throw new Error('Unauthorized');
         }
-        window.location.href = '/systems';
+        const data = await res.json().catch(() => ({}));
+        window.location.href = (data.passwordChangeRequired || data.passwordExpired || data.mustChangePassword)
+          ? '/change-password'
+          : '/systems';
       } catch {
         errEl.textContent = '帳號或密碼錯誤';
         errEl.classList.remove('hidden');

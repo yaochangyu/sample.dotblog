@@ -71,6 +71,13 @@ public sealed class TestHooks(ScenarioContext scenarioContext, ScenarioState sta
     }
 
     public static MutableTimeProvider TimeProvider => _containers!.TimeProvider;
+    public static string PostgresConnectionString => _containers!.PostgresConnectionString;
+
+    public static HttpClient CreateAdminClient() => _adminFactory!.CreateClient(new WebApplicationFactoryClientOptions
+    {
+        AllowAutoRedirect = false,
+        HandleCookies = true
+    });
 
     private static async Task EnsurePlaywrightAndKestrelAsync()
     {

@@ -131,7 +131,7 @@ public static class AdminKeyEndpoints
                 secret = oneTimeSecret,
                 privateKeyPem = oneTimePrivatePem
             });
-        });
+        }).RequireAuthorization(AdminPolicies.AdminOnly);
 
         admin.MapPost("/keys/{keyId}/rotate", async (
             string keyId,
@@ -222,7 +222,7 @@ public static class AdminKeyEndpoints
                 replacedKeyStatus = oldKey.Status,
                 replacedKeyExpiresAt = oldKey.ExpiresAt
             });
-        });
+        }).RequireAuthorization(AdminPolicies.AdminOnly);
 
         admin.MapPost("/keys/{keyId}/revoke", async (
             string keyId,
@@ -261,12 +261,13 @@ public static class AdminKeyEndpoints
                 apiKey.RevokedAt,
                 apiKey.RevokeReason
             });
-        });
+        }).RequireAuthorization(AdminPolicies.AdminOnly);
 
         admin.MapPost("/keys/{keyId}/activate", async (
             string keyId,
             CredsDbContext db,
             IApiKeyCache cache,
+            ISecretProtector secretProtector,
             TimeProvider timeProvider,
             ClaimsPrincipal user,
             CancellationToken ct) =>
@@ -289,18 +290,29 @@ public static class AdminKeyEndpoints
                 AuditLogger.Add(db, timeProvider, "KeyActivated", "ApiKey", apiKey.KeyId,
                     user.Identity?.Name ?? "admin",
                     new { previousStatus });
-
-                await db.SaveChangesAsync(ct);
             }
 
+            string? secret = null;
+            if (apiKey.Algorithm == KeyAlgorithms.HmacSha256 && apiKey.EncryptedSecret is not null)
+            {
+                secret = secretProtector.Unprotect(apiKey.EncryptedSecret);
+                AuditLogger.Add(db, timeProvider, "KeySecretRevealed", "ApiKey", apiKey.KeyId,
+                    user.Identity?.Name ?? "admin",
+                    new { reason = "activate", apiKey.Algorithm });
+            }
+
+            await db.SaveChangesAsync(ct);
             await cache.InvalidateAsync(apiKey.KeyId, ct);
 
             return Results.Ok(new
             {
                 apiKey.KeyId,
-                apiKey.Status
+                apiKey.Algorithm,
+                apiKey.Status,
+                secret,
+                publicKeyPem = apiKey.PublicKeyPem
             });
-        });
+        }).RequireAuthorization(AdminPolicies.AdminOnly);
 
         admin.MapDelete("/keys/{keyId}", async (
             string keyId,
@@ -325,7 +337,7 @@ public static class AdminKeyEndpoints
             await cache.InvalidateAsync(apiKey.KeyId, ct);
 
             return Results.NoContent();
-        });
+        }).RequireAuthorization(AdminPolicies.AdminOnly);
 
         admin.MapPut("/keys/{keyId}/scopes", async (
             string keyId,
@@ -379,7 +391,7 @@ public static class AdminKeyEndpoints
                 apiKey.KeyId,
                 scopes = scopes.Select(s => new { s.Id, s.Name, s.IsEnabled })
             });
-        });
+        }).RequireAuthorization(AdminPolicies.AdminOnly);
 
         admin.MapGet("/audit-logs", async (
             CredsDbContext db,

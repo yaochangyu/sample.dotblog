@@ -13,15 +13,33 @@
         <h1>Lab.Creds.Admin</h1>
         <p class="subtitle">API Key、HMAC / 非對稱簽章與 Scope 管理後台</p>
       </div>
-      <div id="user-controls">
-        <span id="current-user" class="badge"></span>
-        <button id="logout-btn" class="btn secondary" type="button">登出</button>
+      <div id="user-controls" class="user-menu-wrapper">
+        <button id="current-user-btn" class="btn secondary small" type="button" data-testid="current-user-btn" aria-expanded="false">
+          <span id="current-user"></span>
+        </button>
+        <div id="user-menu" class="user-menu hidden" data-testid="user-menu">
+          <div class="user-menu-meta">
+            <div id="user-menu-username" class="muted"></div>
+            <div><span id="current-role" class="badge"></span></div>
+            <div id="user-menu-expiry" class="muted"></div>
+          </div>
+          <a id="change-password-link" class="user-menu-item" href="/change-password" data-testid="change-password-link">變更密碼</a>
+          <button id="logout-btn" class="user-menu-item" type="button">登出</button>
+        </div>
       </div>
     </header>
+
+    <div id="password-expiry-banner" class="card warning hidden" data-testid="password-expiry-banner" style="margin-bottom: 12px;">
+      <div class="row-between">
+        <span id="password-expiry-banner-text"></span>
+        <a class="btn primary small" href="/change-password">立即變更密碼</a>
+      </div>
+    </div>
 
     <!-- 後台工作區 -->
     <main id="admin-workspace" data-testid="admin-workspace">
       <nav class="tabs">
+        <button class="tab hidden" data-tab="accounts" data-testid="tab-accounts" id="tab-accounts" type="button">帳號管理</button>
         <button class="tab active" data-tab="systems" data-testid="tab-systems" type="button">系統與金鑰管理</button>
         <button class="tab" data-tab="scopes" data-testid="tab-scopes" type="button">Scope Catalog</button>
         <button class="tab" data-tab="audit" data-testid="tab-audit" type="button">稽核紀錄</button>
@@ -31,13 +49,10 @@
       <section id="panel-systems" class="panel">
         <div class="grid">
           <div class="card">
-            <h3>新增系統</h3>
-            <form id="system-form" class="inline-form">
-              <input id="system-code" data-testid="system-code" placeholder="系統代碼 (如 billing-service)" required />
-              <input id="system-name" data-testid="system-name" placeholder="系統名稱" required />
-              <button class="btn primary" data-testid="system-create-btn" type="submit">建立系統</button>
-            </form>
-            <h3>系統列表</h3>
+            <div class="row-between" style="margin-bottom: 12px;">
+              <h3 style="margin: 0;">系統列表</h3>
+              <button id="open-create-system-modal-btn" data-testid="open-create-system-modal-btn" class="btn primary small" type="button">新增系統</button>
+            </div>
             <div id="systems-list" class="list"></div>
           </div>
 
@@ -90,15 +105,22 @@
                   <option value="KeyRotated">KeyRotated</option>
                   <option value="KeyRevoked">KeyRevoked</option>
                   <option value="KeyActivated">KeyActivated</option>
+                  <option value="KeySecretRevealed">KeySecretRevealed</option>
                   <option value="KeyDeleted">KeyDeleted</option>
                   <option value="KeyScopesUpdated">KeyScopesUpdated</option>
                   <option value="AuthFailed">AuthFailed</option>
                   <option value="ScopeDenied">ScopeDenied</option>
                   <option value="SystemCreated">SystemCreated</option>
                   <option value="SystemUpdated">SystemUpdated</option>
+                  <option value="SystemDeleted">SystemDeleted</option>
                   <option value="ScopeCreated">ScopeCreated</option>
                   <option value="ScopeUpdated">ScopeUpdated</option>
                   <option value="ScopeDeleted">ScopeDeleted</option>
+                  <option value="AccountCreated">AccountCreated</option>
+                  <option value="AccountUpdated">AccountUpdated</option>
+                  <option value="AccountPasswordReset">AccountPasswordReset</option>
+                  <option value="AccountPasswordChanged">AccountPasswordChanged</option>
+                  <option value="LoginFailed">LoginFailed</option>
                 </select>
                 <select id="audit-page-size" data-testid="audit-page-size" style="width: auto;">
                   <option value="10">10 筆/頁</option>
@@ -123,6 +145,25 @@
               <button id="audit-prev-btn" data-testid="audit-prev-btn" class="btn secondary small" type="button">上一頁</button>
               <button id="audit-next-btn" data-testid="audit-next-btn" class="btn secondary small" type="button">下一頁</button>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 分頁 4：帳號管理（僅 Admin） -->
+      <section id="panel-accounts" class="panel hidden">
+        <div class="card">
+          <div class="row-between" style="margin-bottom: 12px;">
+            <h3 style="margin: 0;">帳號清單</h3>
+            <button id="open-create-account-modal-btn" data-testid="open-create-account-modal-btn" class="btn primary small" type="button">新增帳號</button>
+          </div>
+          <p id="accounts-error" class="error hidden" data-testid="accounts-error"></p>
+          <div class="table-scroll">
+            <table data-testid="accounts-table">
+              <thead>
+                <tr><th>帳號</th><th>顯示名稱</th><th>角色</th><th>狀態</th><th>密碼到期</th><th>建立時間</th><th>操作</th></tr>
+              </thead>
+              <tbody id="accounts-table-body"></tbody>
+            </table>
           </div>
         </div>
       </section>
@@ -154,6 +195,29 @@
   </div>
 
 
+
+  <!-- 恢復啟用結果 Modal -->
+  <div id="activate-result-modal" class="modal hidden" data-testid="activate-result-modal">
+    <div class="modal-content">
+      <h3>Key 已恢復啟用</h3>
+      <p id="activate-result-desc" class="muted"></p>
+      <div class="field">
+        <label>Key ID（X-Key-Id）</label>
+        <div class="row-between">
+          <code id="activate-result-key-id" data-testid="activate-result-key-id"></code>
+          <button id="copy-activate-key-id-btn" class="btn secondary small" type="button">複製 KeyId</button>
+        </div>
+      </div>
+      <div id="activate-result-cred-box" class="field hidden">
+        <label id="activate-result-cred-label">憑證內容</label>
+        <pre id="activate-result-cred-value" data-testid="activate-result-cred-value" class="code-box"></pre>
+      </div>
+      <div class="modal-actions">
+        <button id="copy-activate-cred-btn" class="btn secondary hidden" type="button">複製內容</button>
+        <button id="close-activate-result-modal-btn" class="btn primary" data-testid="activate-result-modal-close" type="button">關閉</button>
+      </div>
+    </div>
+  </div>
 
   <!-- 註銷 Key Modal -->
   <div id="revoke-modal" class="modal hidden" data-testid="revoke-modal">
@@ -203,6 +267,28 @@
     </div>
   </div>
 
+  <!-- 新增系統 Modal -->
+  <div id="create-system-modal" class="modal hidden" data-testid="create-system-modal">
+    <div class="modal-content">
+      <h3>新增系統</h3>
+      <form id="system-form">
+        <div class="field">
+          <label for="system-code">系統代碼</label>
+          <input id="system-code" data-testid="system-code" placeholder="如 billing-service" required />
+        </div>
+        <div class="field">
+          <label for="system-name">系統名稱</label>
+          <input id="system-name" data-testid="system-name" placeholder="系統名稱" required />
+        </div>
+        <p id="create-system-error" class="error hidden" data-testid="create-system-error" style="margin: 0 0 12px;"></p>
+        <div class="modal-actions">
+          <button id="create-system-cancel-btn" class="btn secondary" type="button">取消</button>
+          <button class="btn primary" data-testid="system-create-btn" type="submit">建立系統</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- 編輯系統 Modal -->
   <div id="edit-system-modal" class="modal hidden" data-testid="edit-system-modal">
     <div class="modal-content">
@@ -229,6 +315,21 @@
         <div class="modal-actions">
           <button id="edit-system-cancel-btn" class="btn secondary" type="button">取消</button>
           <button class="btn primary" data-testid="edit-system-confirm-btn" type="submit">儲存變更</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 刪除系統 Modal -->
+  <div id="delete-system-modal" class="modal hidden" data-testid="delete-system-modal">
+    <div class="modal-content">
+      <h3>刪除系統</h3>
+      <p class="warning">確定要永久刪除系統 <code id="delete-system-name"></code> 嗎？該系統底下所有 Scopes 與 API Keys 也會一併刪除，此操作無法復原。</p>
+      <p id="delete-system-error" class="error hidden" data-testid="delete-system-error" style="margin: 0 0 12px;"></p>
+      <form id="delete-system-form">
+        <div class="modal-actions">
+          <button id="delete-system-cancel-btn" class="btn secondary" type="button">取消</button>
+          <button class="btn danger" data-testid="delete-system-confirm-btn" type="submit">確認刪除</button>
         </div>
       </form>
     </div>
@@ -304,6 +405,7 @@
   <div id="issue-key-modal" class="modal hidden" data-testid="issue-key-modal">
     <div class="modal-content">
       <h3 id="issue-key-modal-title">頒發新 Key</h3>
+      <p id="issue-key-target-system" class="muted" data-testid="issue-key-target-system" style="margin: -4px 0 12px;"></p>
       <form id="issue-key-form">
         <div class="field">
           <label for="key-algorithm">簽章演算法</label>
@@ -316,6 +418,8 @@
         <div id="rotate-grace-box" class="field hidden">
           <label for="rotate-grace-seconds">舊 Key 寬限期（秒，0 代表立即失效）</label>
           <input id="rotate-grace-seconds" data-testid="rotate-grace-seconds" type="number" min="0" value="86400" />
+          <p id="rotate-grace-hint" class="muted" style="margin: 6px 0 0;"></p>
+          <p class="muted" style="margin: 4px 0 0;">重發新 Key 後，舊 Key 在寬限期內仍可呼叫 API（狀態為 Rotating），方便呼叫端平滑切換；填 0 則立即作廢。</p>
         </div>
         <div id="asymmetric-mode-box" class="field hidden">
           <label>非對稱金鑰來源</label>
@@ -349,6 +453,98 @@
     </div>
   </div>
 
-  <script src="/app.js?v=3"></script>
+  <!-- 新增帳號 Modal -->
+  <div id="create-account-modal" class="modal hidden" data-testid="create-account-modal">
+    <div class="modal-content">
+      <h3>新增帳號</h3>
+      <form id="create-account-form">
+        <div class="field">
+          <label for="account-username">帳號</label>
+          <input id="account-username" data-testid="account-username" type="text" required />
+        </div>
+        <div class="field">
+          <label for="account-display-name">顯示名稱</label>
+          <input id="account-display-name" data-testid="account-display-name" type="text" required />
+        </div>
+        <div class="field">
+          <label for="account-role">角色</label>
+          <select id="account-role" data-testid="account-role">
+            <option value="Viewer">Viewer（唯讀檢視）</option>
+            <option value="Admin">Admin（管理員）</option>
+            <option value="SuperAdmin">SuperAdmin（超級管理員）</option>
+          </select>
+        </div>
+        <p class="muted" style="margin: 0 0 12px;">建立後系統將自動產生一次性臨時密碼，並要求該用戶於第一次登入後強制變更密碼。</p>
+        <p id="create-account-error" class="error hidden" data-testid="create-account-error" style="margin: 0 0 12px;"></p>
+        <div class="modal-actions">
+          <button id="create-account-cancel-btn" class="btn secondary" type="button">取消</button>
+          <button class="btn primary" data-testid="create-account-confirm-btn" type="submit">建立帳號</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 編輯帳號 Modal -->
+  <div id="edit-account-modal" class="modal hidden" data-testid="edit-account-modal">
+    <div class="modal-content">
+      <h3>編輯帳號：<code id="edit-account-username"></code></h3>
+      <form id="edit-account-form">
+        <div class="field">
+          <label for="edit-account-display-name">顯示名稱</label>
+          <input id="edit-account-display-name" data-testid="edit-account-display-name" type="text" required />
+        </div>
+        <div class="field">
+          <label for="edit-account-role">角色</label>
+          <select id="edit-account-role" data-testid="edit-account-role">
+            <option value="Viewer">Viewer（唯讀檢視）</option>
+            <option value="Admin">Admin（管理員）</option>
+            <option value="SuperAdmin">SuperAdmin（超級管理員）</option>
+          </select>
+        </div>
+        <p id="edit-account-error" class="error hidden" data-testid="edit-account-error" style="margin: 0 0 12px;"></p>
+        <div class="modal-actions">
+          <button id="edit-account-cancel-btn" class="btn secondary" type="button">取消</button>
+          <button class="btn primary" data-testid="edit-account-confirm-btn" type="submit">儲存變更</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 重設密碼確認 Modal -->
+  <div id="reset-password-modal" class="modal hidden" data-testid="reset-password-modal">
+    <div class="modal-content">
+      <h3>重設密碼：<code id="reset-password-username"></code></h3>
+      <p class="warning">確認後系統將自動產生一次性臨時密碼、踢出該帳號目前所有的登入狀態，並要求對方下次登入後強制變更密碼。</p>
+      <form id="reset-password-form">
+        <p id="reset-password-error" class="error hidden" data-testid="reset-password-error" style="margin: 0 0 12px;"></p>
+        <div class="modal-actions">
+          <button id="reset-password-cancel-btn" class="btn secondary" type="button">取消</button>
+          <button class="btn danger" data-testid="reset-password-confirm-btn" type="submit">確認重設並產生臨時密碼</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 一次性臨時密碼 Modal -->
+  <div id="temp-password-modal" class="modal hidden" data-testid="temp-password-modal">
+    <div class="modal-content">
+      <h3 id="temp-password-title">一次性臨時密碼（請立即保存）</h3>
+      <p class="warning">此臨時密碼僅顯示這一次，關閉視窗後無法再次取回。用戶首次登入後將被強制導向變更密碼介面。</p>
+      <div class="field">
+        <label>帳號</label>
+        <code id="temp-password-username" data-testid="temp-password-username"></code>
+      </div>
+      <div class="field">
+        <label>臨時密碼</label>
+        <pre id="temp-password-value" data-testid="temp-password-value" class="code-box"></pre>
+      </div>
+      <div class="modal-actions">
+        <button id="copy-temp-password-btn" class="btn secondary" type="button">複製臨時密碼</button>
+        <button id="close-temp-password-modal-btn" class="btn primary" data-testid="temp-password-modal-close" type="button">我已保存並關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js?v=17"></script>
 </body>
 </html>
